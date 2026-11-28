@@ -41,7 +41,17 @@ public partial class CompactWindow : Window
         var work=new Rect(SystemParameters.VirtualScreenLeft,SystemParameters.VirtualScreenTop,SystemParameters.VirtualScreenWidth,SystemParameters.VirtualScreenHeight);
         var position=CompactPlacement.Place(settings,work);Left=position.X;Top=position.Y;
         Refresh();initialized=true;
-        pulseTimer.Tick+=(_,_)=>PaintButtons();pulseTimer.Start();
+        pulseTimer.Tick+=(_,_)=>{
+            var now=utcNow();
+            var expired=flashes.Where(f=>f.Value<=now).Select(f=>f.Key).ToArray();
+            foreach(int slot in expired)flashes.Remove(slot);
+            if(expired.Length>0)PaintButtons();
+            if(flashes.Count==0)pulseTimer.Stop();
+        };
+        IsVisibleChanged+=(_,_)=>{
+            if(!IsVisible)pulseTimer.Stop();
+            else {PaintButtons();if(flashes.Count>0)pulseTimer.Start();}
+        };
         saveTimer.Tick+=(_,_)=>{saveTimer.Stop();Remember();save();};
         LocationChanged+=(_,_)=>QueueSave();SizeChanged+=(_,_)=>QueueSave();
         Closing+=(_,e)=>{Remember();saveTimer.Stop();save();if(!AllowClose){e.Cancel=true;Hide();}else{pulseTimer.Stop();}};
@@ -75,22 +85,21 @@ public partial class CompactWindow : Window
         AutomationProperties.SetName(b,slot.Name+": "+actionName);AutomationProperties.SetAutomationId(b,b.Name);
         b.Click+=(_,_)=>SetActivity(slot.Name+" · "+a.Name+" · "+(a.Kind=="none"?LayerHotkeys.Describe(getConfig(),getLayer(),slot.Id):ActionRules.Describe(a)));buttons[slot.Id]=b;return b;
     }
-    public void SetRuntimeStatus(string connection,bool enabled,bool prepared)
+    public void SetRuntimeStatus(bool connected,bool enabled,bool prepared)
     {
-        bool connected=connection.Contains("conectado",StringComparison.OrdinalIgnoreCase)&&!connection.Contains("desconectado",StringComparison.OrdinalIgnoreCase);
         ModeText.Text=!connected?"○ Sem conexão":enabled?"● Ações ativas":prepared?"Ⅱ Ações pausadas":"○ Preparar teclado";
         ModeText.Foreground=Ui.Brush(connected&&enabled?"#68DFC3":"#E7BA75");
     }
     public void SetActivity(string message){LastText.Text=message;LastText.ToolTip=message;}
     public void Pulse(int slot,bool down)
     {
-        if(!buttons.ContainsKey(slot))return;
         if(down){held.Add(slot);LastPressedSlot=slot;}
         else if(!held.Remove(slot))return;
-        flashes[slot]=utcNow().AddSeconds(2);PaintButtons();
+        flashes[slot]=utcNow().AddSeconds(2);
+        if(IsVisible){PaintButtons();pulseTimer.Start();}
     }
     public bool IsHighlighted(int slot)=>held.Contains(slot)||flashes.TryGetValue(slot,out var until)&&until>utcNow();
-    public void ReleaseAll(){held.Clear();flashes.Clear();PaintButtons();}
+    public void ReleaseAll(){held.Clear();flashes.Clear();pulseTimer.Stop();if(IsVisible)PaintButtons();}
     private void PaintButtons()
     {
         // The input signal stays bright even when the layer uses a dark custom color.

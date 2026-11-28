@@ -54,8 +54,8 @@ public static class UiSmoke
             engine.Handle(1,false);Check(compact.DisplayedLayer=="Áudio","Painel retorna ao soltar a tecla momentânea");
             compact.ReleaseAll();Check(!compact.IsHighlighted(2)&&!compact.IsHighlighted(6),"Desconexão limpa teclas presas");
             Check(compact.LastPressedSlot==6&&compact.LastPressedLabel=="Última: Tecla 6","Identificação histórica permanece separada do estado de tecla pressionada");
-            compact.SetRuntimeStatus("● Mini teclado conectado",false,true);compact.UpdateLayout();Check(Texts(compact).Any(t=>t.Text=="Ⅱ Ações pausadas"),"Estado pausado é visível");
-            compact.SetRuntimeStatus("○ Teclado desconectado",true,true);compact.UpdateLayout();Check(Texts(compact).Any(t=>t.Text=="○ Sem conexão"),"Desconexão não aparece como ações ativas");
+            compact.SetRuntimeStatus(true,false,true);compact.UpdateLayout();Check(Texts(compact).Any(t=>t.Text=="Ⅱ Ações pausadas"),"Estado pausado é visível");
+            compact.SetRuntimeStatus(false,true,true);compact.UpdateLayout();Check(Texts(compact).Any(t=>t.Text=="○ Sem conexão"),"Desconexão não aparece como ações ativas");
             compact.Width=320;compact.Height=265;compact.UpdateLayout();Snapshot(compact,Path.Combine(folder,"compacto-pequeno.png"));
             Check(compact.ActualWidth>=320&&compact.ActualHeight>=315,"Tamanho pequeno respeita limites da janela");
             Check(Buttons(compact).Where(b=>b.Name.StartsWith("CompactKey")).All(b=>b.Content is FrameworkElement content&&content.DesiredSize.Height+b.Padding.Top+b.Padding.Bottom<=b.ActualHeight+1),"Nomes das ações cabem nos cartões no tamanho mínimo");
@@ -64,7 +64,7 @@ public static class UiSmoke
             Check(soundStop.IsVisible&&stopSounds&&soundStop.ToolTip.ToString()!.Contains("65%"),"Painel compacto mostra e aciona Parar sons com volume atual");
             Check(Buttons(compact).Where(b=>b.Name.StartsWith("CompactKey")).All(b=>b.Content is FrameworkElement content&&content.DesiredSize.Height+b.Padding.Top+b.Padding.Bottom<=b.ActualHeight+1),"Ações cabem no tamanho mínimo enquanto há sons tocando");
             Snapshot(compact,Path.Combine(folder,"compacto-sons.png"));compact.SetSoundState(0,65,false);Check(!soundStop.IsVisible,"Parar sons desaparece quando não há áudio tocando");
-            compact.SetRuntimeStatus("● Mini teclado conectado",true,true);compact.Width=520;compact.Height=400;compact.UpdateLayout();Snapshot(compact,Path.Combine(folder,"compacto-ampliado.png"));
+            compact.SetRuntimeStatus(true,true,true);compact.Width=520;compact.Height=400;compact.UpdateLayout();Snapshot(compact,Path.Combine(folder,"compacto-ampliado.png"));
             var editor=new ActionEditor();var editorWindow=new Window{Content=new ScrollViewer{Content=editor},Width=460,Height=650,Left=40,Top=40,Background=Ui.Brush("#151F2E"),Foreground=Ui.Brush("#EAF0F7"),ShowActivated=false};
             editor.Load(config,new(){Name="Comando com parâmetros",Kind="program",Value="example.exe",Arguments="--arquivo teste",WorkingDirectory="C:\\",Step=5});
             Check(editor.Read().Arguments=="--arquivo teste","Editor preserva argumentos do programa");

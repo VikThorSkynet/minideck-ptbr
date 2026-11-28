@@ -11,44 +11,52 @@ namespace MiniDeck;
 public sealed class RawKeyboard : IDisposable
 {
     private readonly HwndSource source;
-    private readonly Dictionary<IntPtr,string> names=new();
+    private readonly Dictionary<IntPtr,bool> miniDevices=new();
     private readonly HashSet<(IntPtr,int)> held=new();
     public event Action<int,bool>? Key;
+    public event Action? MiniDeviceChanged;
     public RawKeyboard(IntPtr hwnd)
     {
         source=HwndSource.FromHwnd(hwnd)??throw new InvalidOperationException("Janela indisponível.");
         var devices=new[]{new RawDevice { UsagePage=1, Usage=6, Flags=0x100|0x2000, Target=hwnd }};
         if(!RegisterRawInputDevices(devices,1,(uint)Marshal.SizeOf<RawDevice>())) throw new Win32Exception();
         source.AddHook(Hook);
+        uint count=0,size=(uint)Marshal.SizeOf<DeviceEntry>();
+        if(GetRawInputDeviceList(null,ref count,size)==0&&count>0) {
+            var current=new DeviceEntry[count];
+            uint read=GetRawInputDeviceList(current,ref count,size);
+            if(read!=uint.MaxValue)for(int i=0;i<read;i++)if(current[i].Type==1)Identify(current[i].Handle);
+        }
     }
     private IntPtr Hook(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled)
     {
-        if(msg==0xFE) { names.Clear(); held.Clear(); return IntPtr.Zero; }
+        if(msg==0xFE) {
+            bool changed=wParam.ToInt64()==1?Identify(lParam)==true:!miniDevices.Remove(lParam,out bool mini)||mini;
+            if(changed)MiniDeviceChanged?.Invoke();
+            return IntPtr.Zero;
+        }
         if(msg!=0xFF) return IntPtr.Zero;
-        uint size=0, head=(uint)Marshal.SizeOf<Header>();
-        GetRawInputData(lParam,0x10000003,IntPtr.Zero,ref size,head);
-        if(size<head+16||size>65536) return IntPtr.Zero;
-        var ptr=Marshal.AllocHGlobal((int)size);
-        try {
-            if(GetRawInputData(lParam,0x10000003,ptr,ref size,head)!=size) return IntPtr.Zero;
-            var header=Marshal.PtrToStructure<Header>(ptr);
-            if(header.Type!=1 || header.Device==IntPtr.Zero) return IntPtr.Zero;
-            if(!names.TryGetValue(header.Device,out var name)) {
-                uint count=0; GetRawInputDeviceInfo(header.Device,0x20000007,null,ref count);
-                var sb=new StringBuilder((int)count+1); GetRawInputDeviceInfo(header.Device,0x20000007,sb,ref count);
-                names[header.Device]=name=sb.ToString();
-            }
-            if(!IsMini(name)) return IntPtr.Zero;
-            var kb=Marshal.PtrToStructure<Keyboard>(IntPtr.Add(ptr,(int)head));
-            if(kb.VKey==255) return IntPtr.Zero;
-            bool down=(kb.Flags&1)==0;
-            var key=(header.Device,(int)kb.VKey);
-            if(down) { if(!held.Add(key)) return IntPtr.Zero; } else held.Remove(key);
-            Key?.Invoke(kb.VKey,down);
-        } finally { Marshal.FreeHGlobal(ptr); }
+        uint size=(uint)Marshal.SizeOf<Packet>(),headerSize=(uint)Marshal.SizeOf<Header>();
+        uint read=GetRawInputData(lParam,0x10000003,out var packet,ref size,headerSize);
+        if(read<headerSize+Marshal.SizeOf<Keyboard>()||read>Marshal.SizeOf<Packet>())return IntPtr.Zero;
+        if(packet.Header.Type!=1||packet.Header.Device==IntPtr.Zero||packet.Keyboard.VKey is <0x7C or >0x87)return IntPtr.Zero;
+        if(Identify(packet.Header.Device)!=true)return IntPtr.Zero;
+        bool down=(packet.Keyboard.Flags&1)==0;
+        var key=(packet.Header.Device,(int)packet.Keyboard.VKey);
+        if(down?held.Add(key):held.Remove(key))Key?.Invoke(key.Item2,down);
         // DefWindowProc must still process foreground WM_INPUT cleanup.
         return IntPtr.Zero;
     }
+    private bool? Identify(IntPtr device)
+    {
+        if(miniDevices.TryGetValue(device,out bool mini))return mini;
+        uint count=0;
+        if(GetRawInputDeviceInfo(device,0x20000007,null,ref count)!=0||count==0)return null;
+        var name=new StringBuilder((int)count+1);
+        if(GetRawInputDeviceInfo(device,0x20000007,name,ref count)==uint.MaxValue)return null;
+        return miniDevices[device]=IsMini(name.ToString());
+    }
+    public void ResetPressedKeys()=>held.Clear();
     public static bool IsMini(string name) => name.Contains("VID_1189&PID_8890",StringComparison.OrdinalIgnoreCase);
     public void Dispose()
     {
@@ -58,8 +66,11 @@ public sealed class RawKeyboard : IDisposable
     [StructLayout(LayoutKind.Sequential)] private struct RawDevice { public ushort UsagePage,Usage; public uint Flags; public IntPtr Target; }
     [StructLayout(LayoutKind.Sequential)] private struct Header { public uint Type,Size; public IntPtr Device,WParam; }
     [StructLayout(LayoutKind.Sequential)] private struct Keyboard { public ushort MakeCode,Flags,Reserved,VKey; public uint Message,Extra; }
+    [StructLayout(LayoutKind.Sequential)] private struct Packet { public Header Header; public Keyboard Keyboard; public ulong UnionPadding; }
+    [StructLayout(LayoutKind.Sequential)] private struct DeviceEntry { public IntPtr Handle; public uint Type; }
     [DllImport("user32.dll",SetLastError=true)] private static extern bool RegisterRawInputDevices(RawDevice[] devices,uint count,uint size);
-    [DllImport("user32.dll")] private static extern uint GetRawInputData(IntPtr raw,uint cmd,IntPtr data,ref uint size,uint header);
+    [DllImport("user32.dll")] private static extern uint GetRawInputData(IntPtr raw,uint cmd,out Packet data,ref uint size,uint header);
+    [DllImport("user32.dll")] private static extern uint GetRawInputDeviceList([Out] DeviceEntry[]? devices,ref uint count,uint size);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern uint GetRawInputDeviceInfo(IntPtr device,uint cmd,StringBuilder? data,ref uint size);
 }
 

@@ -20,7 +20,7 @@ O MiniDeck foi desenvolvido para substituir o configurador de um teclado USB **V
 2. Baixe o arquivo `MiniDeck-PTBR-vX.Y.Z-win-x64.zip` e extraia a pasta inteira.
 3. Execute **MiniDeck.exe**. A distribuição de release inclui o runtime; não exige instalar o SDK.
 4. Confira o layout, escolha suas ações e clique em **Ativar camadas** para preparar o teclado.
-5. Mantenha o MiniDeck aberto ou minimizado na bandeja enquanto usa os recursos de software.
+5. Use **Salvar e ocultar** para manter os atalhos ativos na bandeja. Marque **Iniciar na bandeja** para abrir com as janelas ocultas.
 
 **Preparar o teclado substitui os comandos das entradas selecionadas na memória nativa disponível.** Não existe comando de leitura recuperado para salvar a configuração anterior do aparelho. O perfil exportado contém os ajustes do MiniDeck, não um backup da memória do teclado.
 
@@ -45,7 +45,7 @@ Requisitos: **Windows 10/11 x64**, teclado compatível e, para sons, uma saída 
 | LED | Envio dos três modos encontrados no software fornecido: 0, 1 e 2. |
 | Memória do teclado | Gravação direta de atalhos/sequências de até 5 passos, mídia e mouse nas camadas nativas disponíveis. |
 | Perfis | Exportação/importação em JSON, cópia da última versão salva e duplicação de camadas. |
-| Bandeja e instância única | Continua funcionando ao minimizar; abrir novamente reutiliza o processo. |
+| Bandeja e instância única | Atalhos continuam ativos com as janelas ocultas. O ícone reabre o editor ou o painel compacto. |
 
 O layout configurável aceita **1–12 teclas e 0–2 knobs**. No modo de camadas, há um limite de **12 entradas no total**; cada knob conta como três entradas: esquerda, clique e direita.
 
@@ -55,7 +55,7 @@ O layout configurável aceita **1–12 teclas e 0–2 knobs**. No modo de camada
 2. Escolha uma tecla e a ação **Sons · tocar arquivo MP3 / WAV**.
 3. Clique em **Escolher som…**, selecione o arquivo, a saída de áudio e o volume.
 4. Defina o comportamento ao apertar de novo e, se quiser, marque **Repetir até eu mandar parar**.
-5. Clique em **Salvar ação** e use a tecla física. **Testar ação em 3 segundos** permite experimentar antes de salvar.
+5. Clique em **Salvar ação** e use a tecla física. **Testar ação** permite experimentar antes de salvar.
 
 Na camada criada pelo botão **+ Sons**, a última tecla muda de camada e o knob controla o volume dos sons. **Parar sons** encerra todas as reproduções; no compacto, o botão **♪ ■** aparece enquanto existe som tocando. Até 16 sons podem tocar simultaneamente.
 

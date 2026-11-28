@@ -8,7 +8,7 @@
 4. Escolha a **saída de áudio**: padrão do Windows, headset, caixas ou uma saída virtual já instalada.
 5. Ajuste o **volume deste som**.
 6. Escolha **reiniciar**, **tocar/parar** ou **sobrepor**; marque repetição se precisar.
-7. Salve e teste com a tecla física ou **Testar ação em 3 segundos**.
+7. Salve e teste com a tecla física ou **Testar ação**.
 
 O arquivo permanece na pasta original. Use uma pasta estável, como `C:\Sons`, e atualize o caminho se mover o arquivo. MP3 e WAV foram testados. Outros formatos do seletor dependem dos codecs do Windows.
 

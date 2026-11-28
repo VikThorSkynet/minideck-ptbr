@@ -6,11 +6,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace MiniDeck;
 public partial class MainWindow
 {
+    private Task audioActions=Task.CompletedTask;
     private void LoadEditor()
     {
         var slot=config.Slots().FirstOrDefault(s=>s.Id==selectedSlot)??config.Slots().First();selectedSlot=slot.Id;
@@ -30,43 +32,62 @@ public partial class MainWindow
     }
     private async void TestActionClick(object sender,RoutedEventArgs e)
     {
+        var button=(Button)sender;
+        button.IsEnabled=false;
         try {
             var action=ReadEditor();if(action.Kind=="holdLayer")throw new InvalidOperationException("Teste a camada enquanto segura usando a tecla física.");
             var shortcut=action.Kind=="none"&&config.LayerHotkeysEnabled?LayerHotkeys.Get(config,engine.Current,selectedSlot):null;
             if(action.Kind=="none"&&config.LayerHotkeysEnabled&&shortcut==null)throw new InvalidOperationException("Escolha uma ação para o knob ou para uma camada sem atalho automático disponível.");
-            SetStatus("Teste em 3 segundos. Coloque o aplicativo de destino em primeiro plano…");await Task.Delay(3000);
+            if(shortcut!=null||ActionRules.All(new[]{action}).Any(step=>step.Kind is "shortcut" or "text" or "mouse")) {
+                SetStatus("Teste em 3 segundos. Coloque o aplicativo de destino em primeiro plano…");
+                await Task.Delay(3000);
+                if(exitRequested)return;
+            }
             if(shortcut!=null){const int testSlot=1000;externalKeys.Press(testSlot,shortcut);try{await Task.Delay(150);}finally{externalKeys.Release(testSlot);}SetStatus("Atalho enviado: "+shortcut.Label);}
             else await ExecuteAction(action,CancellationToken.None);
         }catch(OperationCanceledException){SetStatus("Sequência interrompida.");}catch(Exception ex){SetStatus(ex.Message,true);}
+        finally{button.IsEnabled=true;}
     }
-    private async void OnPhysicalKey(int vk,bool down)
+    internal async void OnPhysicalKey(int vk,bool down)
     {
         var slot=config.Slots().FirstOrDefault(s=>config.TriggerVk(s.Id)==vk);
         if(slot==null)return;
-        compact?.Pulse(slot.Id,down);
-        if(!config.BridgeEnabled||busy){if(down)SetStatus(slot.Name+" recebida · ações pausadas.");return;}
-        if(down&&slotButtons.TryGetValue(slot.Id,out var button)) {
-            button.Background=Color("#3A7566");var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(250)};
-            timer.Tick+=(_,_)=>{timer.Stop();if(slotButtons.TryGetValue(slot.Id,out var current))current.Background=Color(slot.Id==selectedSlot?"#243D46":"#1B293C");};timer.Start();
-        }
         try {
             if(!down)externalKeys.Release(slot.Id);
+            ShowPhysicalKey(slot.Id,down);
+            if(!config.BridgeEnabled||busy){if(down)SetStatus(slot.Name+" recebida · ações pausadas.");return;}
             if(down&&config.LayerHotkeysEnabled&&(engine.Current.Actions.GetValueOrDefault(slot.Id)?.Kind??"none")=="none") {
                 var shortcut=LayerHotkeys.Get(config,engine.Current,slot.Id);
                 if(shortcut==null){SetStatus(slot.Id>12?"Knob sem ação: escolha uma função ou Atalho de teclado.":"Esta camada não tem atalho F automático disponível. Configure uma ação ou um atalho manual.");return;}
                 externalKeys.Press(slot.Id,shortcut);SetStatus(slot.Name+" → "+shortcut.Label+" · "+engine.Current.Name);return;
             }
+            string previousLayer=config.ActiveLayer;
             var action=engine.Handle(slot.Id,down);
-            if(action!=null){await ExecuteAction(action,CancellationToken.None);SetStatus(slot.Name+" · "+StatusText.Text);}
-            else if(down){SetStatus(slot.Name+" · camada "+engine.Current.Name);SaveLocal();}
+            if(config.ActiveLayer!=previousLayer)QueueProfileSave();
+            if(action!=null)await ExecuteAction(action,CancellationToken.None,slot.Name+" · ");
+            else if(down)SetStatus(slot.Name+" · camada "+engine.Current.Name);
         }catch(OperationCanceledException){SetStatus("Sequência interrompida.");}catch(Exception ex){SetStatus(ex.Message,true);}
     }
-    private async Task ExecuteAction(DeckAction action,CancellationToken token)
+    private void ShowPhysicalKey(int slot,bool down)
+    {
+        if(exitRequested)return;
+        compact?.Pulse(slot,down);
+        if(!down||!IsVisible||WindowState==WindowState.Minimized||!slotButtons.TryGetValue(slot,out var button))return;
+        button.Background=Color("#3A7566");
+        var timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(250)};
+        timer.Tick+=(_,_)=>{timer.Stop();if(slotButtons.TryGetValue(slot,out var current)&&current==button)current.Background=Color(slot==selectedSlot?"#243D46":"#1B293C");};
+        timer.Start();
+    }
+    private async Task ExecuteAction(DeckAction action,CancellationToken token,string prefix="")
     {
         token.ThrowIfCancellationRequested();string message=action.Name;
         if(action.Kind=="soundPlay")message=sounds.Play(action);
         else if(action.Kind.StartsWith("sound",StringComparison.Ordinal)){message=sounds.Adjust(action);SaveLocal();RefreshSoundControls();}
-        else if(action.Kind.StartsWith("mic")||action.Kind.StartsWith("output")||action.Kind.StartsWith("app"))message=audio.Adjust(action);
+        else if(action.Kind.StartsWith("mic")||action.Kind.StartsWith("output")||action.Kind.StartsWith("app")) {
+            var pending=audioActions.ContinueWith(_=>audio.Adjust(action),token,TaskContinuationOptions.None,TaskScheduler.Default);
+            audioActions=pending;
+            message=await pending;
+        }
         else switch(action.Kind) {
             case "shortcut":InputSender.Shortcut(action.Value);break;
             case "media":InputSender.Media(action.Value);break;
@@ -80,8 +101,8 @@ public partial class MainWindow
             case "delay":await Task.Delay(action.DelayMs,token);break;
             case "cancelMacro":sequences.Cancel();message="Interrupção da sequência solicitada.";break;
             case "nextLayer":case "previousLayer":
-                int i=config.Layers.IndexOf(engine.Current),count=config.Layers.Count;engine.Select(config.Layers[(i+(action.Kind=="nextLayer"?1:count-1))%count].Id);SaveLocal();message="Camada "+engine.Current.Name;break;
-            case "layer":engine.Select(action.Target);SaveLocal();message="Camada "+engine.Current.Name;break;
+                int i=config.Layers.IndexOf(engine.Current),count=config.Layers.Count;engine.Select(config.Layers[(i+(action.Kind=="nextLayer"?1:count-1))%count].Id);QueueProfileSave();message="Camada "+engine.Current.Name;break;
+            case "layer":engine.Select(action.Target);QueueProfileSave();message="Camada "+engine.Current.Name;break;
             case "led":
                 int layer=int.Parse(action.Target),mode=int.Parse(action.Value);
                 bool applied=await WithDevice(async device=>{await Task.Run(()=>{device.Connect();if(device.ReportId==0&&layer!=1)throw new InvalidOperationException("Esta versão só aceita a camada 1.");device.Send(Protocol.Led(layer,mode,device.ReportId));});});
@@ -89,24 +110,28 @@ public partial class MainWindow
             case "sequence":
                 try {
                     StopSequenceButton.Visibility=Visibility.Visible;compact?.SetSequenceRunning(true);
-                    await sequences.Run(action,ExecuteAction,(done,total)=>SetStatus(action.Name+$" · passo {done}/{total}"));
+                    await sequences.Run(action,(step,cancellation)=>ExecuteAction(step,cancellation),(done,total)=>SetStatus(action.Name+$" · passo {done}/{total}"));
                     message=action.Name+" concluída.";
                 }finally{StopSequenceButton.Visibility=Visibility.Collapsed;compact?.SetSequenceRunning(false);}break;
             case "none":message="Esta entrada ainda não tem ação.";break;
             default:throw new InvalidOperationException("Esta ação não pode ser testada sem pressionar uma tecla física.");
         }
-        SetStatus(message);
+        if(!exitRequested)SetStatus(prefix+message);
     }
     private void StopSequenceClick(object sender,RoutedEventArgs e)=>sequences.Cancel();
     private void UpdateInputRouting()
     {
         bool active=config.LayerHotkeysEnabled&&config.BridgeEnabled&&config.BridgePrepared&&miniConnected&&!busy;
-        if(!active)externalKeys.ReleaseAll();
         reservedKeys?.Configure(active,Math.Min(12,config.KeyCount+config.KnobCount*3));
+        if(!active)ReleaseExternalKeys();
+    }
+    private void ReleaseExternalKeys()
+    {
+        try{externalKeys.ReleaseAll();}catch(Exception e){SetStatus(e.Message,true);}
     }
     private void LayerHotkeysChanged(object sender,RoutedEventArgs e)
     {
-        if(!ready)return;externalKeys.ReleaseAll();engine.ReleaseAll();config.LayerHotkeysEnabled=LayerHotkeysBox.IsChecked==true;
+        if(!ready)return;ReleaseExternalKeys();engine.ReleaseAll();config.LayerHotkeysEnabled=LayerHotkeysBox.IsChecked==true;
         UpdateInputRouting();RenderDeck();LoadEditor();RefreshBridge();SaveLocal();
         SetStatus(config.LayerHotkeysEnabled?"Atalhos exclusivos ativados. Cadastre a combinação mostrada em cada camada no programa de destino.":"Modo compartilhado ativado: os F13–F24 originais voltam a passar.");
     }

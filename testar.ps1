@@ -1,6 +1,7 @@
 param(
     [string]$ExecutablePath,
     [switch]$Interface,
+    [switch]$SegundoPlano,
     [switch]$Audio
 )
 $ErrorActionPreference = 'Stop'
@@ -14,10 +15,12 @@ if (!$ExecutablePath) {
     $ExecutablePath = Join-Path $PSScriptRoot 'MiniDeck\bin\Release\net8.0-windows\MiniDeck.exe'
 }
 $ExecutablePath = (Resolve-Path -LiteralPath $ExecutablePath).Path
-function Invoke-MiniDeckCheck([string]$Flag, [string]$Destination, [string]$ResultFile) {
+function Invoke-MiniDeckCheck([string]$Flag, [string]$Destination, [string]$ResultFile, [switch]$Foreground) {
     # Quote the path for Start-Process: the repository may contain spaces.
     $quotedDestination = '"' + $Destination + '"'
-    $process = Start-Process -FilePath $ExecutablePath -ArgumentList @($Flag,$quotedDestination) -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -Wait -PassThru
+    $start = @{FilePath=$ExecutablePath; ArgumentList=@($Flag,$quotedDestination); WorkingDirectory=$PSScriptRoot; Wait=$true; PassThru=$true}
+    if (!$Foreground) { $start.WindowStyle = 'Hidden' }
+    $process = Start-Process @start
     if (!(Test-Path -LiteralPath $ResultFile)) { throw ('O teste não gerou resultado: ' + $Flag) }
     $result = Get-Content -LiteralPath $ResultFile -Raw | ConvertFrom-Json
     Write-Output ('{0}: {1} passou/passaram; {2} falhou/falharam.' -f $Flag,$result.Passed,$result.Failed)
@@ -32,4 +35,8 @@ if ($Interface) {
 if ($Audio) {
     $audioFolder = Join-Path $output 'audio'
     Invoke-MiniDeckCheck '--sound-smoke' $audioFolder (Join-Path $audioFolder 'resultado.json')
+}
+if ($SegundoPlano) {
+    $background = Join-Path $output 'segundo-plano.json'
+    Invoke-MiniDeckCheck '--background-smoke' $background $background -Foreground
 }

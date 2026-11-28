@@ -49,6 +49,7 @@ public sealed class DeckConfig
     public int KnobCount { get; set; } = 1;
     public bool BridgeEnabled { get; set; }
     public bool BridgePrepared { get; set; }
+    public bool StartInTray { get; set; }
     public bool LayerHotkeysEnabled {get;set;} = true;
     public int NextHotkeyBank {get;set;}
     public string ActiveLayer { get; set; } = "";

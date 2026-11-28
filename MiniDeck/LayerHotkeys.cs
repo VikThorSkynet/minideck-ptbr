@@ -31,7 +31,7 @@ public static class LayerHotkeys
     public static LayerShortcut? Get(DeckConfig config,DeckLayer layer,int slot)
     {
         if(slot<1||slot>config.KeyCount)return null; // Knobs retain explicitly configured actions.
-        EnsureBanks(config);
+        if(layer.HotkeyBank<0)EnsureBanks(config);
         long index=(long)layer.HotkeyBank*config.KeyCount+slot-1;
         return index<Capacity?new(13+(int)(index%12),Modifiers[index/12]):null;
     }
@@ -74,6 +74,7 @@ public sealed class HeldShortcutOutput
 public sealed class ReservedFunctionPolicy
 {
     private readonly HashSet<int> held=new();
+    public void Reset()=>held.Clear();
     public (bool Block,bool Notify) Handle(int vk,bool down,bool injected,bool active,int count)
     {
         if(injected||vk<0x7C||vk>0x87)return (false,false);
