@@ -25,8 +25,9 @@
      <Button Name="CompactModeButton" Click="CompactClick" Style="{StaticResource Primary}" Margin="0,0,0,8" HorizontalContentAlignment="Stretch" ToolTip="Troca esta janela por um painel pequeno que mostra a camada em uso e o que cada tecla faz. Ideal para deixar numa segunda tela.">
       <StackPanel><TextBlock Text="▣  Modo compacto" FontWeight="SemiBold"/><TextBlock Text="Painel pequeno para a 2ª tela" FontSize="10.5" FontWeight="Normal" Opacity="0.8" Margin="0,2,0,0"/></StackPanel>
      </Button>
+     <CheckBox x:Name="StartInTrayBox" Content="Iniciar na bandeja" Foreground="#B3C0D2" Margin="4,0,0,8" Checked="StartInTrayChanged" Unchecked="StartInTrayChanged" ToolTip="Ao abrir o MiniDeck, mantenha apenas o ícone perto do relógio."/>
      <Button Click="MinimizeClick" Style="{StaticResource Small}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ToolTip="Salva tudo e esconde a janela. O MiniDeck continua funcionando: abra de novo pelo ícone perto do relógio do Windows.">
-      <StackPanel><TextBlock Text="⤓  Salvar e minimizar"/><TextBlock Text="Continua ativo na bandeja" FontSize="10.5" Foreground="#93A3B8" Margin="0,2,0,0"/></StackPanel>
+      <StackPanel><TextBlock Text="⤓  Salvar e ocultar"/><TextBlock Text="Continua ativo na bandeja" FontSize="10.5" Foreground="#93A3B8" Margin="0,2,0,0"/></StackPanel>
      </Button>
      <TextBlock Text="Português · Brasil" Foreground="#93A3B8" FontSize="11" Margin="4,0,0,0"/>
      <TextBlock Text="Perfis salvos só neste computador" Foreground="#6F8198" FontSize="11" Margin="4,2,0,0"/>
@@ -142,8 +143,8 @@
       </Border>
       <local:ActionEditor x:Name="Editor"/>
       <Button Content="✓  Salvar ação" Style="{StaticResource Primary}" Click="SaveActionClick" HorizontalContentAlignment="Center" Margin="0,8,0,8" ToolTip="Guarda esta configuração. A partir daí, apertar a tecla física executa esta ação."/>
-      <Button Content="▶  Testar ação em 3 segundos" Click="TestActionClick" HorizontalContentAlignment="Center" Margin="0,0,0,8" ToolTip="Executa o que está no formulário daqui a 3 segundos, sem salvar. Use esse tempo para clicar no programa onde a ação deve acontecer."/>
-      <TextBlock Text="Salve antes de trocar de tecla, senão a alteração se perde. No teste, você tem 3 segundos para clicar no aplicativo de destino." Style="{StaticResource Caption}" FontSize="11.5"/>
+      <Button x:Name="TestActionButton" Content="▶  Testar ação" Click="TestActionClick" HorizontalContentAlignment="Center" Margin="0,0,0,8" ToolTip="Executa o que está no formulário antes de salvar. Atalhos, texto e mouse dão tempo para trocar de janela."/>
+      <TextBlock Text="Salve antes de trocar de tecla. Testes de atalhos, texto e mouse dão 3 segundos para trocar de janela." Style="{StaticResource Caption}" FontSize="11.5"/>
      </StackPanel></ScrollViewer></Border>
     </Grid>
 

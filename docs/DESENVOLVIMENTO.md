@@ -26,6 +26,9 @@ O script não encerra nem substitui um MiniDeck em execução em outra pasta. N�
 # Também abre janelas descartáveis e verifica a interface.
 .\testar.ps1 -ExecutablePath .\dist\win-x64\MiniDeck.exe -Interface
 
+# Confere a entrega de atalhos a uma janela em foco com o MiniDeck oculto.
+.\testar.ps1 -ExecutablePath .\dist\win-x64\MiniDeck.exe -SegundoPlano
+
 # Também usa a saída de áudio real, com volume de amostras em zero.
 .\testar.ps1 -ExecutablePath .\dist\win-x64\MiniDeck.exe -Audio
 ```
@@ -36,6 +39,7 @@ Resultados e imagens ficam em `.artifacts`, fora do Git. A versão 1.3 tem 54 te
 |---|---|---|
 | Lógica | Quadros USB, camadas, perfis, volumes, macros, posicionamento, contrastes e ciclo de vida dos sons com saídas falsas. | Windows; sem teclado ou áudio ativo. |
 | Interface | Campos, camada, pressão/liberação, última tecla, painel mínimo, parada de sons e montagem visual de macro. | Sessão gráfica interativa. |
+| Segundo plano | Entrega de pressões simuladas à janela em foco, latência de envio, troca de camada e reconexão simulada. | Windows com sessão gráfica interativa. |
 | Áudio | Geração e decodificação de WAV/MP3, ganho das amostras, reprodução WASAPI silenciosa, repetição e parada. | Codec MP3 do Windows e saída padrão de áudio ativa. |
 
 A CI executa apenas lógica. Os testes opcionais não comprovam áudio audível nem resposta física/efeitos de LED. Não realizam programação USB.
@@ -45,11 +49,13 @@ A CI executa apenas lógica. Os testes opcionais não comprovam áudio audível 
 | Argumento | Efeito |
 |---|---|
 | `--compact` | Abre ou mostra o painel compacto na instância existente. |
+| `--tray` | Inicia na bandeja ou oculta as janelas na instância existente. |
 | `--settings` | Abre ou mostra o editor completo. |
 | `--quit` | Solicita encerramento da instância. |
 | `--self-test arquivo.json` | Testes de lógica, resultado JSON e exit code 0/1. |
 | `--ui-smoke pasta` | Verificações de interface em perfil descartável e imagens PNG. |
 | `--sound-smoke pasta` | Testes de áudio real em silêncio e resultado JSON. |
+| `--background-smoke arquivo.json` | Verifica atalhos em segundo plano e registra a latência de entrega à janela de teste. |
 | `--hook-smoke arquivo.json` | Ciclo do hook nativo sem reservar teclas; não testa uma pressão física. |
 | `--diagnostico arquivo.json` | Enumeração de interfaces HID, dispositivos e sessões de áudio; somente leitura. |
 

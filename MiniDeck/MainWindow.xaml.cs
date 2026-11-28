@@ -18,7 +18,8 @@ namespace MiniDeck;
 
 public partial class MainWindow : Window
 {
-    private readonly ProfileStore store=new();
+    private readonly ProfileStore store;
+    private readonly Func<int> countKeyboards;
     private DeckConfig config;
     private readonly AudioService audio=new();
     private readonly LayerEngine engine;
@@ -26,18 +27,25 @@ public partial class MainWindow : Window
     private ReservedFunctionHook? reservedKeys;
     private readonly HeldShortcutOutput externalKeys=new(InputSender.KeyTransitions);
     private bool miniConnected;
+    private int? connectedCount=-1;
+    private bool checkingConnection;
+    private int connectionRevision;
     private bool ready,busy,exitRequested;
+    private bool deckNeedsRefresh;
     private CompactWindow? compact;
     private readonly SequenceRunner sequences=new();
     private readonly SoundboardService sounds;
     private bool updatingSoundControls;
     private int selectedSlot=1;
     private readonly Dictionary<int,Button> slotButtons=new();
-    private readonly DispatcherTimer connectionTimer=new(){Interval=TimeSpan.FromSeconds(3)};
+    private readonly DispatcherTimer connectionTimer=new(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
+    private readonly DispatcherTimer profileTimer=new(DispatcherPriority.ApplicationIdle){Interval=TimeSpan.FromMilliseconds(450)};
     private System.Windows.Forms.NotifyIcon? tray;
     private static Brush Color(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex)!;
-    public MainWindow()
+    public MainWindow():this(new ProfileStore(),()=>KeyboardDevice.Find().Count){}
+    internal MainWindow(ProfileStore profile,Func<int> countKeyboards)
     {
+        store=profile;this.countKeyboards=countKeyboards;
         config=store.Load(); engine=new(config);sounds=new(()=>config);
         InitializeComponent();Ui.DarkTitleBar(this);
         sounds.Changed+=()=>Dispatcher.BeginInvoke(new Action(()=>{if(!exitRequested)RefreshSoundControls();}));
@@ -48,48 +56,73 @@ public partial class MainWindow : Window
         LedLayer.SelectionChanged+=(_,_)=>RefreshLedSelection();RefreshLedSelection();
         KeyCountBox.ItemsSource=Enumerable.Range(1,12).ToArray(); KeyCountBox.SelectedItem=config.KeyCount;
         KnobCountBox.ItemsSource=new[]{0,1,2}; KnobCountBox.SelectedItem=config.KnobCount;
-        engine.Changed+=()=>{ RenderDeck(); RefreshBridge(); if(ready)LoadEditor(); compact?.Refresh(); };
+        engine.Changed+=()=>{
+            deckNeedsRefresh=true;
+            RefreshVisibleDeck();
+            RefreshBridge();
+            if(compact?.IsVisible==true)compact.Refresh();
+        };
+        IsVisibleChanged+=(_,_)=>RefreshVisibleDeck();
+        StateChanged+=(_,_)=>RefreshVisibleDeck();
         LayerHotkeysBox.IsChecked=config.LayerHotkeysEnabled;
+        StartInTrayBox.IsChecked=config.StartInTray;
         BuildHelp(); ShowPage("deck"); ready=true; RenderDeck(); LoadEditor(); RefreshHardwareSlots(); RefreshBridge();RefreshSoundControls();
+        profileTimer.Tick+=(_,_)=>SaveLocal();
         SourceInitialized+=(_,_)=> {
             try {
-                input=new RawKeyboard(new WindowInteropHelper(this).Handle);input.Key+=(vk,down)=>{if(!config.LayerHotkeysEnabled)OnPhysicalKey(vk,down);};
-                reservedKeys=new ReservedFunctionHook();reservedKeys.Key+=(vk,down)=>Dispatcher.BeginInvoke(new Action(()=>OnPhysicalKey(vk,down)));
+                input=new RawKeyboard(new WindowInteropHelper(this).Handle);
+                input.Key+=(vk,down)=>{if(!config.LayerHotkeysEnabled)OnPhysicalKey(vk,down);};
+                input.MiniDeviceChanged+=OnMiniDeviceChanged;
+                reservedKeys=new ReservedFunctionHook();
+                reservedKeys.Key+=(vk,down,version)=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{
+                    if(!exitRequested&&reservedKeys.RoutingVersion==version)OnPhysicalKey(vk,down);
+                }));
                 UpdateInputRouting();
             }catch(Exception e){config.BridgeEnabled=false;RefreshBridge();SetStatus("Ações pausadas: não foi possível receber/isolar as teclas. "+e.Message,true);}
+            if(store.LoadWarning!=null)SetStatus(store.LoadWarning,true);
+            RefreshConnection();
+            connectionTimer.Start();
         };
-        Loaded+=(_,_)=>{ RefreshConnection(); if(store.LoadWarning!=null) { config.BridgeEnabled=false; SetStatus(store.LoadWarning,true); } };
-        connectionTimer.Tick+=(_,_)=>RefreshConnection(); connectionTimer.Start();
+        connectionTimer.Tick+=(_,_)=>RefreshConnection();
         InitializeTray();
         Closing+=(_,e)=> {
             if(busy) { e.Cancel=true; SetStatus("Aguarde o envio ao teclado terminar."); return; }
             SaveLocal();
-            if(!exitRequested && config.BridgeEnabled) { e.Cancel=true; Hide(); tray?.ShowBalloonTip(2500,"MiniDeck continua ativo","Use o ícone da bandeja para abrir ou encerrar.",System.Windows.Forms.ToolTipIcon.Info); }
-            else {reservedKeys?.Configure(false,0);externalKeys.ReleaseAll();reservedKeys?.Dispose();sequences.Dispose();sounds.Dispose();input?.Dispose(); connectionTimer.Stop(); tray?.Dispose();if(compact!=null){compact.AllowClose=true;compact.Close();}}
+            if(!exitRequested&&(config.BridgeEnabled||config.StartInTray)) { e.Cancel=true;ShowTray(); }
+            else {exitRequested=true;reservedKeys?.Configure(false,0);ReleaseExternalKeys();reservedKeys?.Dispose();sequences.Dispose();sounds.Dispose();input?.Dispose();connectionTimer.Stop();tray?.Dispose();if(compact!=null){compact.AllowClose=true;compact.Close();}}
         };
     }
     private void InitializeTray()
     {
-        tray=new System.Windows.Forms.NotifyIcon { Text="MiniDeck · "+engine.Current.Name, Icon=System.Drawing.SystemIcons.Application,Visible=true };
+        tray=new System.Windows.Forms.NotifyIcon { Icon=System.Drawing.SystemIcons.Application,Visible=true };
         var menu=new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Abrir MiniDeck",null,(_,_)=>Dispatcher.Invoke(ShowWindow));
         menu.Items.Add("Mostrar painel compacto",null,(_,_)=>Dispatcher.Invoke(ShowCompact));
+        menu.Items.Add("Ocultar janelas",null,(_,_)=>Dispatcher.Invoke(ShowTray));
         menu.Items.Add("Parar todos os sons",null,(_,_)=>Dispatcher.Invoke(StopSounds));
         menu.Items.Add("Pausar / retomar ações",null,(_,_)=>Dispatcher.Invoke(()=>{ if(!config.BridgePrepared) { ShowWindow(); return; } config.BridgeEnabled=!config.BridgeEnabled; engine.ReleaseAll(); SaveLocal(); RefreshBridge(); }));
         menu.Items.Add("Encerrar MiniDeck",null,(_,_)=>Dispatcher.Invoke(()=>{ exitRequested=true; Close(); }));
         tray.ContextMenuStrip=menu; tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(ShowWindow);
+        RefreshBridge();
     }
     public void ShowWindow() {config.Compact.OpenOnStart=false;compact?.Hide();Show();WindowState=WindowState.Normal;Activate();SaveLocal();}
     public void ShowCompact()
     {
         if(busy)return;
         new WindowInteropHelper(this).EnsureHandle();
-        compact??=new CompactWindow(()=>config,()=>engine.Current,id=>{engine.Select(id);SaveLocal();},ShowWindow,()=>{SaveLocal();});
+        compact??=new CompactWindow(()=>config,()=>engine.Current,id=>{engine.Select(id);QueueProfileSave();},ShowWindow,()=>{SaveLocal();});
         compact.StopSequenceRequested-=sequences.Cancel;compact.StopSequenceRequested+=sequences.Cancel;
         compact.StopSoundsRequested-=StopSounds;compact.StopSoundsRequested+=StopSounds;
         compact.SetSoundState(sounds.ActiveCount,config.SoundMasterVolume,config.SoundMuted);
-        config.Compact.OpenOnStart=true;RefreshConnection();compact.Refresh();compact.SetRuntimeStatus(ConnectionText.Text,config.BridgeEnabled,config.BridgePrepared);compact.Show();Hide();SaveLocal();
+        config.Compact.OpenOnStart=true;compact.Refresh();compact.SetRuntimeStatus(miniConnected,config.BridgeEnabled,config.BridgePrepared);compact.Show();Hide();SaveLocal();
     }
+    public void ShowTray()
+    {
+        new WindowInteropHelper(this).EnsureHandle();
+        compact?.Hide();
+        Hide();
+    }
+    public bool StartInTray=>config.StartInTray;
     public bool StartInCompact=>config.Compact.OpenOnStart;
     public void ShutdownForUpdate(){exitRequested=true;Close();}
     private void CompactClick(object sender,RoutedEventArgs e)=>ShowCompact();
@@ -102,32 +135,75 @@ public partial class MainWindow : Window
     private void SetStatus(string message,bool error=false) { StatusText.Text=message; StatusText.Foreground=Color(error?"#FFB6A6":"#A5BACD");compact?.SetActivity(message); }
     private bool SaveLocal()
     {
+        profileTimer.Stop();
         try { store.Save(config); return true; } catch(Exception e) { SetStatus("Não foi possível salvar o perfil: "+e.Message,true); return false; }
     }
-    private void RefreshConnection()
+    private void QueueProfileSave()
     {
+        profileTimer.Stop();
+        profileTimer.Start();
+    }
+    internal void OnMiniDeviceChanged()
+    {
+        connectionRevision++;
+        ApplyConnectionStatus(null,reset:true);
+        RefreshConnection();
+    }
+    private async void RefreshConnection()
+    {
+        if(checkingConnection||exitRequested)return;
+        checkingConnection=true;
         try {
-            var count=KeyboardDevice.Find().Count;
-            miniConnected=count==1;
-            ConnectionText.Text=count==1?"●  Mini teclado conectado":count>1?"●  Mais de um mini teclado":"○  Teclado desconectado";
-            ConnectionText.Foreground=Color(count==1?"#68DFC3":"#E7BA75");
-            if(count!=1) {engine.ReleaseAll();compact?.ReleaseAll();}
-            compact?.SetRuntimeStatus(ConnectionText.Text,config.BridgeEnabled,config.BridgePrepared);
-        }catch{miniConnected=false;ConnectionText.Text="○  Conexão indisponível";}
+            int revision;
+            do {
+                revision=connectionRevision;
+                int? count;
+                try { count=await Task.Run(countKeyboards); }
+                catch { count=null; }
+                if(exitRequested)return;
+                if(revision==connectionRevision)ApplyConnectionStatus(count);
+            }while(revision!=connectionRevision);
+        }finally{checkingConnection=false;}
+    }
+    private void ApplyConnectionStatus(int? count,bool reset=false)
+    {
+        if(!reset&&connectedCount==count&&miniConnected==(count==1))return;
+        reset|=miniConnected&&count!=1;
+        connectedCount=count;
+        miniConnected=count==1;
+        ConnectionText.Text=count switch { 1=>"●  Mini teclado conectado", >1=>"●  Mais de um mini teclado", 0=>"○  Teclado desconectado", _=>"○  Conexão indisponível" };
+        ConnectionText.Foreground=Color(miniConnected?"#68DFC3":"#E7BA75");
         UpdateInputRouting();
+        if(reset) {
+            reservedKeys?.ResetPressedKeys();
+            input?.ResetPressedKeys();
+            engine.ReleaseAll();
+            compact?.ReleaseAll();
+        }
+        compact?.SetRuntimeStatus(miniConnected,config.BridgeEnabled,config.BridgePrepared);
     }
     private void RefreshBridge()
     {
         ActiveText.Text="Em uso: "+engine.Current.Name;
         BridgeTitle.Text=config.BridgeEnabled?"Camadas ativas · "+engine.Current.Name:config.BridgePrepared?"Ações pausadas":"Prepare o teclado uma única vez";
-        BridgeText.Text=config.BridgeEnabled?(config.LayerHotkeysEnabled?"Atalhos exclusivos: teclas sem ação enviam a combinação da camada atual.":"Modo compartilhado: os F13–F24 originais também chegam aos outros programas."):"O MiniDeck precisa ficar aberto para executar camadas e controles de áudio.";
+        BridgeText.Text=config.BridgeEnabled?(config.LayerHotkeysEnabled?"Atalhos exclusivos: teclas sem ação enviam a combinação da camada atual.":"Modo compartilhado: os F13–F24 originais também chegam aos outros programas."):"Mantenha o MiniDeck em execução, inclusive na bandeja, para usar camadas e controles de áudio.";
         UpdateInputRouting();
         BridgeButton.Content=config.BridgeEnabled?"Pausar ações":config.BridgePrepared?"Retomar ações":"Ativar camadas";
-        compact?.SetRuntimeStatus(ConnectionText.Text,config.BridgeEnabled,config.BridgePrepared);
-        if(tray!=null) tray.Text=("MiniDeck · "+engine.Current.Name+(config.BridgeEnabled?" · ativo":" · pausado"))[..Math.Min(63,("MiniDeck · "+engine.Current.Name+(config.BridgeEnabled?" · ativo":" · pausado")).Length)];
+        compact?.SetRuntimeStatus(miniConnected,config.BridgeEnabled,config.BridgePrepared);
+        if(tray!=null) {
+            string label="MiniDeck · "+engine.Current.Name+(config.BridgeEnabled?" · ativo":" · pausado");
+            tray.Text=label[..Math.Min(63,label.Length)];
+        }
+    }
+    private void RefreshVisibleDeck()
+    {
+        if(!ready||!deckNeedsRefresh||!IsVisible||WindowState==WindowState.Minimized)return;
+        RenderDeck();
+        LoadEditor();
     }
     private void RenderDeck()
     {
+        deckNeedsRefresh=false;
         LayerHotkeys.EnsureBanks(config);
         LayerPanel.Children.Clear();
         foreach(var layer in config.Layers) {
@@ -137,7 +213,7 @@ public partial class MainWindow : Window
             label.Children.Add(new TextBlock{Text=layer.Name,FontWeight=current?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center});
             if(current)label.Children.Add(new TextBlock{Text="  · em uso",FontSize=11,Foreground=Color("#68DFC3"),VerticalAlignment=VerticalAlignment.Center});
             var b=new Button { Content=label, Background=Color(current?"#294A48":"#1D293B"),BorderBrush=Color(current?"#68DFC3":"#33445B"), Padding=new Thickness(13,9,13,9),ToolTip=current?"Camada “"+layer.Name+"”: é a que está em uso agora e a que você está editando.":"Camada “"+layer.Name+"”: clique para passar a usá-la e editar suas teclas." };
-            b.Click+=(_,_)=>{ engine.Select(layer.Id); LoadEditor(); SaveLocal(); }; LayerPanel.Children.Add(b);
+            b.Click+=(_,_)=>{ engine.Select(layer.Id); QueueProfileSave(); }; LayerPanel.Children.Add(b);
         }
         KeyGrid.Children.Clear(); KnobPanel.Children.Clear(); slotButtons.Clear();
         KeyGrid.Columns=config.KeyCount<=3?config.KeyCount:3;
@@ -150,7 +226,7 @@ public partial class MainWindow : Window
             foreach(var slot in config.Slots().Where(s=>s.Id>=13+k*3&&s.Id<=15+k*3)) panel.Children.Add(MakeSlot(slot,true));
             KnobPanel.Children.Add(new TextBlock{Text="KNOB "+(k+1)+"  ·  gire para os lados ou aperte",Foreground=Color("#93A3B8"),FontSize=10,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,8)}); KnobPanel.Children.Add(panel);
         }
-        LayoutCaption.Text=config.KeyCount+" teclas · "+config.KnobCount+" knob(s)";compact?.Refresh();
+        LayoutCaption.Text=config.KeyCount+" teclas · "+config.KnobCount+" knob(s)";
         ActiveText.Text="Em uso: "+engine.Current.Name;
     }
     private Button MakeSlot(ControlSlot slot,bool knob)
@@ -160,9 +236,31 @@ public partial class MainWindow : Window
         panel.Children.Add(new TextBlock {Text=knob?slot.Id%3==1?"↶  ESQUERDA":slot.Id%3==2?"●  PRESSIONAR":"↷  DIREITA":"TECLA "+slot.Id,FontSize=10,Foreground=Color("#91A4BE"),Margin=new Thickness(0,0,0,12)});
         panel.Children.Add(new TextBlock {Text=a.Name,FontSize=knob?12:14,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,MaxHeight=58});
         panel.Children.Add(new TextBlock {Text=a.Kind=="none"?LayerHotkeys.Describe(config,engine.Current,slot.Id):ActionShort(a),FontSize=10,Foreground=Color("#8EB3BA"),Margin=new Thickness(0,9,0,0),TextTrimming=TextTrimming.CharacterEllipsis});
-        string tip=slot.Name+(slot.Id==selectedSlot?" (selecionada para editar)":" · clique para configurar")+"\nAção: "+a.Name+(a.Kind=="none"?"\n"+LayerHotkeys.Describe(config,engine.Current,slot.Id):"\n"+ActionShort(a));
-        var b=new Button {Content=panel, MinHeight=knob?88:100,Padding=new Thickness(12),Background=Color(slot.Id==selectedSlot?"#243D46":"#1B293C"),BorderBrush=Color(slot.Id==selectedSlot?"#68DFC3":"#35465D"),ToolTip=tip,HorizontalContentAlignment=HorizontalAlignment.Stretch};
-        b.Click+=(_,_)=>{selectedSlot=slot.Id;RenderDeck();LoadEditor();}; slotButtons[slot.Id]=b;return b;
+        var b=new Button {Content=panel,MinHeight=knob?88:100,Padding=new Thickness(12),HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        b.Click+=(_,_)=>SelectSlot(slot.Id);
+        slotButtons[slot.Id]=b;
+        SetSlotSelection(slot);
+        return b;
+    }
+    private void SelectSlot(int slot)
+    {
+        int previous=selectedSlot;
+        if(previous!=slot) {
+            selectedSlot=slot;
+            SetSlotSelection(config.Slots().First(s=>s.Id==previous));
+            SetSlotSelection(config.Slots().First(s=>s.Id==slot));
+        }
+        LoadEditor();
+    }
+    private void SetSlotSelection(ControlSlot slot)
+    {
+        if(!slotButtons.TryGetValue(slot.Id,out var button))return;
+        bool selected=slot.Id==selectedSlot;
+        var action=engine.Current.Actions.GetValueOrDefault(slot.Id)??new DeckAction();
+        button.Background=Color(selected?"#243D46":"#1B293C");
+        button.BorderBrush=Color(selected?"#68DFC3":"#35465D");
+        button.ToolTip=slot.Name+(selected?" (selecionada para editar)":" · clique para configurar")+"\nAção: "+action.Name+
+            "\n"+(action.Kind=="none"?LayerHotkeys.Describe(config,engine.Current,slot.Id):ActionShort(action));
     }
     private static string ActionShort(DeckAction a)=>ActionRules.Describe(a);
     private void ShowPage(string page)
@@ -178,7 +276,13 @@ public partial class MainWindow : Window
     private void LedClick(object sender,RoutedEventArgs e){RefreshLedSelection();ShowPage("led");}
     private void HardwareClick(object sender,RoutedEventArgs e) {RefreshHardwareSlots();ShowPage("hardware");}
     private void HelpClick(object sender,RoutedEventArgs e)=>ShowPage("help");
-    private void MinimizeClick(object sender,RoutedEventArgs e) {if(SaveLocal())Hide();}
+    private void MinimizeClick(object sender,RoutedEventArgs e) {if(SaveLocal())ShowTray();}
+    private void StartInTrayChanged(object sender,RoutedEventArgs e)
+    {
+        if(!ready)return;
+        config.StartInTray=StartInTrayBox.IsChecked==true;
+        SaveLocal();
+    }
     private string? AskName(string title,string initial)
     {
         var dialog=new Window {Title=title,Width=440,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,Owner=this,Background=Color("#151F2E"),Foreground=Color("#EAF0F7"),FontFamily=FontFamily,FontSize=14};
@@ -216,7 +320,7 @@ public partial class MainWindow : Window
         try {
             var imported=ProfileStore.Parse(File.ReadAllText(d.FileName));imported.BridgeEnabled=false;imported.BridgePrepared=false;
             if(MessageBox.Show(this,"Substituir o perfil aberto pelo perfil importado? O perfil atual ficará em perfil.json.bak.","Importar perfil",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-            sounds.StopAll();config=imported;ready=false;KeyCountBox.SelectedItem=config.KeyCount;KnobCountBox.SelectedItem=config.KnobCount;ready=true;engine.Replace(config);selectedSlot=1;RenderDeck();LoadEditor();RefreshHardwareSlots();RefreshSoundControls();SaveLocal();SetStatus("Perfil importado. Revise as ações e ative as camadas.");
+            sounds.StopAll();config=imported;ready=false;KeyCountBox.SelectedItem=config.KeyCount;KnobCountBox.SelectedItem=config.KnobCount;StartInTrayBox.IsChecked=config.StartInTray;LayerHotkeysBox.IsChecked=config.LayerHotkeysEnabled;ready=true;selectedSlot=1;engine.Replace(config);RefreshHardwareSlots();RefreshSoundControls();SaveLocal();SetStatus("Perfil importado. Revise as ações e ative as camadas.");
         }catch(Exception ex){SetStatus("Não foi possível importar: "+ex.Message,true);}
     }
     private async Task<bool> WithDevice(Func<KeyboardDevice,Task> task)
@@ -224,7 +328,7 @@ public partial class MainWindow : Window
         if(busy){SetStatus("Aguarde o envio atual ao teclado.");return false;}
         busy=true;IsEnabled=false;engine.ReleaseAll();compact?.ReleaseAll();UpdateInputRouting();
         try {
-            var devices=KeyboardDevice.Find();
+            var devices=await Task.Run(KeyboardDevice.Find);
             if(devices.Count!=1)throw new InvalidOperationException(devices.Count==0?"Conecte o mini teclado por USB.":"Há mais de um mini teclado. Conecte apenas o que deseja configurar.");
             using var device=new KeyboardDevice(devices[0]); await task(device);return true;
         }catch(Exception ex){SetStatus("Envio interrompido: "+ex.Message+" Se houve gravação parcial, prepare novamente o teclado.",true);return false;}
@@ -301,7 +405,7 @@ public partial class MainWindow : Window
             row.Children.Add(new Border{Width=24,Height=24,CornerRadius=new CornerRadius(12),Background=Color("#68DFC3"),Margin=new Thickness(0,0,12,0),VerticalAlignment=VerticalAlignment.Top,Child=new TextBlock{Text=n,FontWeight=FontWeights.Bold,Foreground=Color("#102720"),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
             row.Children.Add(Body(text));steps.Children.Add(row);
         }
-        steps.Children.Add(Body("Pronto. Use Salvar e minimizar para deixar o MiniDeck trabalhando em segundo plano, ou Modo compacto para ver as funções numa segunda tela."));
+        steps.Children.Add(Body("Use Salvar e ocultar para manter o MiniDeck na bandeja ou Modo compacto para ver as funções em outra tela. Marque Iniciar na bandeja para abrir sem janelas."));
         HelpContent.Children.Add(Card("🚀","Comece em três passos",steps));
 
         var glossary=new Grid();glossary.ColumnDefinitions.Add(new(){Width=new GridLength(170)});glossary.ColumnDefinitions.Add(new());
@@ -324,14 +428,14 @@ public partial class MainWindow : Window
         HelpContent.Children.Add(Card("📖","Glossário: as palavras do MiniDeck",glossary));
         Section("▦","Seis teclas, muitas funções","No perfil inicial, a tecla 6 alterna entre Principal, Áudio e Atalhos. Cada camada tem suas próprias ações. Você pode criar novas camadas, escolher uma tecla de retorno ou usar Camadas · enquanto segura para acessar outra camada temporariamente. O limite do MiniDeck é de 100 camadas.");
         Section("⚙","O que cada entrada pode fazer","Teclas, giros e cliques dos knobs podem executar atalhos, digitar texto, abrir programas ou sites, controlar mídia, clicar ou rolar o mouse, mudar de camada e ajustar o áudio. O clique do knob e as teclas também podem manter uma camada ativa enquanto ficam pressionados.");
-        Section("▶","Testar uma ação","Testar ação em 3 segundos executa a configuração do formulário, mesmo antes de salvar. Use esses 3 segundos para colocar o aplicativo de destino em primeiro plano. Para o uso normal pelo teclado, clique em Salvar ação. O clique nos cartões do painel compacto mostra a descrição e não executa a função.");
+        Section("▶","Testar uma ação","Testar ação executa a configuração do formulário antes de salvar. Atalhos, texto e mouse dão 3 segundos para colocar o aplicativo de destino em primeiro plano. Para aplicar a mudança ao teclado, clique em Salvar ação. Os cartões do painel compacto mostram a descrição da função.");
 
         Group("Usando com outros programas");
         Section("🎬","Configurar direto no OBS ou em outro programa","Deixe Atalhos exclusivos por camada marcado. Selecione Sem ação na tecla e salve; cadastre no programa de destino a combinação mostrada acima do editor ou no painel compacto. Com seis teclas: primeira camada F13–F18, segunda F19–F24, terceira Ctrl+F13–F18, quarta Ctrl+F19–F24. Depois vêm combinações com Alt/Shift. O Windows não tem F25. São 96 combinações automáticas (16 bancos de seis teclas); camadas adicionais continuam aceitando as ações do MiniDeck. Os knobs usam as ações configuradas, sem atalho automático para Sem ação. Enquanto o modo está ativo e um mini teclado está conectado, os F13–F24 físicos usados pelo layout ficam reservados em todos os teclados. O sinal original não passa para o destino; uma ação configurada, como trocar camada, não envia um F junto. Ao pausar ou desmarcar o modo, o comportamento compartilhado anterior volta. Depois de atualizar, recadastre os atalhos nas outras aplicações: por exemplo, a tecla 5 na terceira camada passa a Ctrl+F17. Os bancos permanecem ao renomear ou excluir outras camadas.");
         Section("⌨","Sequências, captura de atalhos e programas","Use Capturar atalho para registrar uma combinação. Uma Sequência de ações / macro reúne até 100 passos com pausas, repetição, texto, áudio, programas e mudanças de camada. Use Parar sequências para interromper a execução. Executar programa com argumentos separa executável, argumentos e pasta de trabalho. Definir volume coloca uma entrada, saída ou aplicativo em um percentual exato, inclusive 0%.");
 
         Group("Sons e áudio");
-        Section("♪","Colocar sons em uma camada","1. Clique em + Sons para criar uma camada pronta, ou use qualquer camada existente.\n2. Escolha uma tecla e a ação Sons · tocar arquivo MP3 / WAV.\n3. Clique em Escolher som e selecione seu arquivo. Escolha a saída de áudio, o volume e o que acontece quando apertar de novo.\n4. Clique em Salvar ação. Aperte a tecla física para tocar. Testar ação em 3 segundos também permite ouvir antes de salvar.\nNa camada criada por + Sons, a última tecla troca de camada. O knob diminui o volume dos sons, muta ao clicar e aumenta ao girar para a direita. O controle Sons na lateral ajusta o volume geral. Parar sons encerra todos, inclusive os que repetem; também fica disponível no painel compacto enquanto há som tocando.","#FFD166");
+        Section("♪","Colocar sons em uma camada","1. Clique em + Sons para criar uma camada pronta, ou use qualquer camada existente.\n2. Escolha uma tecla e a ação Sons · tocar arquivo MP3 / WAV.\n3. Clique em Escolher som e selecione seu arquivo. Escolha a saída de áudio, o volume e o que acontece quando apertar de novo.\n4. Clique em Salvar ação. Aperte a tecla física para tocar. Use Testar ação para ouvir antes de salvar.\nNa camada criada por + Sons, a última tecla troca de camada. O knob diminui o volume dos sons, muta ao clicar e aumenta ao girar para a direita. O controle Sons na lateral ajusta o volume geral. Parar sons encerra todos, inclusive os que repetem; também fica disponível no painel compacto enquanto há som tocando.","#FFD166");
         Section("🎙","Fazer os sons aparecerem na gravação","No OBS, capture o áudio do MiniDeck ou a saída de áudio em que ele está tocando. Se já usa Voicemeeter ou um cabo virtual, escolha essa saída na configuração do som e capture-a no OBS. Escolher um arquivo não o copia: mantenha o MP3 ou WAV na mesma pasta. Cada som tem volume próprio, combinado com o volume geral dos sons. O MiniDeck não altera o volume do Windows para fazer esse ajuste. Trocar de camada não interrompe o som; use Parar sons quando quiser parar.");
         Section("🔊","Áudio por aplicativo e microfone","Escolha o dispositivo de entrada ou saída pelo nome. Para ajustar um aplicativo, selecione seu processo na lista ou digite o nome sem .exe. A lista mostra aplicativos que têm uma sessão de áudio: reproduza algum som se não aparecer. O ajuste alcança as sessões desse processo nas saídas ativas. O microfone usa o volume de entrada do Windows, não filtros ou ganho interno do OBS ou do Voicemeeter.");
 

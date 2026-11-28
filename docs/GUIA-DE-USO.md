@@ -26,7 +26,7 @@ Depois dessa preparação, mudar as ações de software exige apenas **Salvar a�
 4. Em **O que esta entrada faz?**, escolha a ação.
 5. Preencha as opções que aparecem e clique em **Salvar ação**.
 
-**Testar ação em 3 segundos** executa os valores do formulário antes de salvar. Use o intervalo para colocar o aplicativo de destino em primeiro plano. Salvar e testar são operações diferentes.
+**Testar ação** executa os valores do formulário antes de salvar. Atalhos, texto e mouse dão três segundos para colocar o aplicativo de destino em primeiro plano.
 
 Para atalhos, **Capturar atalho** registra a combinação. Pressione Esc para cancelar a captura.
 
@@ -91,4 +91,4 @@ O perfil local fica em `%LOCALAPPDATA%\MiniDeck\perfil.json`; `perfil.json.bak` 
 | Não há efeito de LED | A tela não comprova LED físico; os efeitos precisam de verificação visual no hardware. |
 | Dois teclados do modelo aparecem | Deixe apenas o dispositivo que quer configurar conectado. |
 
-Para encerrar de verdade, use **Encerrar MiniDeck** no ícone da bandeja.
+Use **Salvar e ocultar** para deixar o MiniDeck na bandeja. Marque **Iniciar na bandeja** para abrir dessa forma. No ícone perto do relógio, você pode reabrir o editor, mostrar o compacto, pausar ou encerrar.
