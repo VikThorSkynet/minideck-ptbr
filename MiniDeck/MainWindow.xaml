@@ -144,7 +144,7 @@
       <local:ActionEditor x:Name="Editor"/>
       <Button Content="✓  Salvar ação" Style="{StaticResource Primary}" Click="SaveActionClick" HorizontalContentAlignment="Center" Margin="0,8,0,8" ToolTip="Guarda esta configuração. A partir daí, apertar a tecla física executa esta ação."/>
       <Button x:Name="TestActionButton" Content="▶  Testar ação" Click="TestActionClick" HorizontalContentAlignment="Center" Margin="0,0,0,8" ToolTip="Executa o que está no formulário antes de salvar. Atalhos, texto e mouse dão tempo para trocar de janela."/>
-      <TextBlock Text="Salve antes de trocar de tecla. Testes de atalhos, texto e mouse dão 3 segundos para trocar de janela." Style="{StaticResource Caption}" FontSize="11.5"/>
+      <TextBlock Text="Salve antes de trocar de tecla. Testes de atalhos sem destino, texto e mouse dão 3 segundos para trocar de janela." Style="{StaticResource Caption}" FontSize="11.5"/>
      </StackPanel></ScrollViewer></Border>
     </Grid>
 

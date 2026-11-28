@@ -26,7 +26,9 @@ Depois dessa preparação, mudar as ações de software exige apenas **Salvar a�
 4. Em **O que esta entrada faz?**, escolha a ação.
 5. Preencha as opções que aparecem e clique em **Salvar ação**.
 
-**Testar ação** executa os valores do formulário antes de salvar. Atalhos, texto e mouse dão três segundos para colocar o aplicativo de destino em primeiro plano.
+Em **Atalho de teclado**, preencha **Aplicativo de destino** com o nome do executável para trazer essa janela para frente, mesmo em outro monitor. Deixe o campo vazio para usar a janela em foco. Uma janela em tela cheia pode perder o foco ao ativar o destino.
+
+**Testar ação** executa os valores do formulário antes de salvar. Atalhos sem destino, texto e mouse dão três segundos para trocar de janela.
 
 Para atalhos, **Capturar atalho** registra a combinação. Pressione Esc para cancelar a captura.
 

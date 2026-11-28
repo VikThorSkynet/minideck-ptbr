@@ -38,7 +38,7 @@ public partial class MainWindow
             var action=ReadEditor();if(action.Kind=="holdLayer")throw new InvalidOperationException("Teste a camada enquanto segura usando a tecla física.");
             var shortcut=action.Kind=="none"&&config.LayerHotkeysEnabled?LayerHotkeys.Get(config,engine.Current,selectedSlot):null;
             if(action.Kind=="none"&&config.LayerHotkeysEnabled&&shortcut==null)throw new InvalidOperationException("Escolha uma ação para o knob ou para uma camada sem atalho automático disponível.");
-            if(shortcut!=null||ActionRules.All(new[]{action}).Any(step=>step.Kind is "shortcut" or "text" or "mouse")) {
+            if(shortcut!=null||ActionRules.All(new[]{action}).Any(step=>step.Kind is "text" or "mouse"||step.Kind=="shortcut"&&string.IsNullOrWhiteSpace(step.ShortcutProcess))) {
                 SetStatus("Teste em 3 segundos. Coloque o aplicativo de destino em primeiro plano…");
                 await Task.Delay(3000);
                 if(exitRequested)return;
@@ -89,7 +89,10 @@ public partial class MainWindow
             message=await pending;
         }
         else switch(action.Kind) {
-            case "shortcut":InputSender.Shortcut(action.Value);break;
+            case "shortcut":
+                if(string.IsNullOrWhiteSpace(action.ShortcutProcess))InputSender.Shortcut(action.Value);
+                else await WindowShortcut.Send(action.ShortcutProcess,action.Value,token);
+                break;
             case "media":InputSender.Media(action.Value);break;
             case "text":InputSender.Text(action.Value);break;
             case "mouse":InputSender.Mouse(action.Value);break;

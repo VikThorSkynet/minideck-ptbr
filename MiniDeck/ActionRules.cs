@@ -18,6 +18,7 @@ public static class ActionRules
         if(action.Kind=="shortcut") {
             if(string.IsNullOrWhiteSpace(action.Value))throw new InvalidDataException("Informe ou capture um atalho.");
             foreach(var part in action.Value.Split('+',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries))InputSender.Vk(part);
+            if(!string.IsNullOrWhiteSpace(action.ShortcutProcess))WindowShortcut.ProcessName(action.ShortcutProcess);
         }
         if(action.Kind.StartsWith("app",StringComparison.Ordinal)&&string.IsNullOrWhiteSpace(action.Target))throw new InvalidDataException("Escolha ou digite o aplicativo.");
         if(action.Kind is "outputSet" or "micSet" or "appSet" or "soundVolumeSet")Volume(action);
@@ -40,7 +41,7 @@ public static class ActionRules
     }
     public static int Volume(DeckAction action) => int.TryParse(action.Value,out var value)&&value>=0&&value<=100?value:throw new InvalidDataException("Informe o volume de 0 a 100%.");
     public static string Describe(DeckAction a) => a.Kind switch {
-        "shortcut"=>a.Value,"program"=>Path.GetFileName(a.Value)+" "+a.Arguments,
+        "shortcut"=>string.IsNullOrWhiteSpace(a.ShortcutProcess)?a.Value:a.Value+" → "+a.ShortcutProcess,"program"=>Path.GetFileName(a.Value)+" "+a.Arguments,
         "sequence"=>$"{a.Steps.Count} passos · {a.Repeat} repetição(ões)","delay"=>$"Esperar {a.DelayMs} ms",
         "appUp" or "appDown" or "appMute" or "appSet"=>a.Target,
         "soundPlay"=>$"{Path.GetFileName(a.Value)} · {a.SoundVolume}%"+(a.SoundLoop?" · repetir":""),
