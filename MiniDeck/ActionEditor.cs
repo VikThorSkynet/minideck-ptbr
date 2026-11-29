@@ -11,7 +11,8 @@ public sealed class ActionEditor : UserControl
 {
     private DeckConfig config=DeckConfig.Create();
     private readonly AudioService audio=new();
-    private readonly StackPanel root=new(),targetPanel=new(),valuePanel=new(),choicePanel=new(),stepPanel=new(),programPanel=new(),macroPanel=new(),delayPanel=new(),soundPanel=new();
+    private readonly StackPanel root=new(),targetPanel=new(),valuePanel=new(),choicePanel=new(),stepPanel=new(),programPanel=new(),macroPanel=new(),delayPanel=new(),soundPanel=new(),shortcutPanel=new();
+    private readonly TextBox shortcutProcess=new(){Name="ShortcutProcess",MaxLength=100};
     private readonly Slider soundVolume=new(){Name="SoundClipVolume",Minimum=0,Maximum=100,TickFrequency=1,IsSnapToTickEnabled=true,Margin=new Thickness(0,8,0,4),ToolTip="Volume só deste som, de 0 a 100%. Ele é combinado com o volume geral dos sons (na barra lateral)."};
     private readonly TextBlock soundVolumeLabel=new(){FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,4,0,0)};
     private readonly ComboBox soundBehavior=new(){Name="SoundBehavior",ItemsSource=Catalog.SoundBehaviors,ToolTip="Reiniciar: começa de novo do início.\nTocar / parar: o segundo toque para o som.\nSobrepor: toca outra cópia por cima."};
@@ -33,6 +34,7 @@ public sealed class ActionEditor : UserControl
         root.Children.Add(new Border{Child=hintRow,Background=Ui.Brush("#14262C"),BorderBrush=Ui.Brush("#244A4A"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(12,10,12,10),Margin=new Thickness(0,4,0,12)});
         targetPanel.Children.Add(targetLabel);targetPanel.Children.Add(target);targetPanel.Children.Add(targetHelp);targetPanel.Children.Add(refresh);root.Children.Add(targetPanel);
         valuePanel.Children.Add(valueLabel);valuePanel.Children.Add(value);valuePanel.Children.Add(valueHelp);valuePanel.Children.Add(capture);valuePanel.Children.Add(browse);root.Children.Add(valuePanel);
+        Add(shortcutPanel,"Aplicativo de destino (opcional)",shortcutProcess,"Digite o nome do executável, como ChatGPT.exe. O MiniDeck traz essa janela para frente em qualquer monitor. Em branco, o atalho vai para a janela em foco.");root.Children.Add(shortcutPanel);
         Add(choicePanel,"Comando",choice,null);choicePanel.Children.Add(choiceHelp);root.Children.Add(choicePanel);
         Add(stepPanel,"Variação a cada toque (%)",step,"Quanto o volume sobe ou desce a cada toque ou giro do knob (1 a 100).");root.Children.Add(stepPanel);
         Add(programPanel,"Argumentos (opcional)",arguments,"Opções para o programa, como na linha de comando. Pode deixar vazio.");Add(programPanel,"Pasta de trabalho (opcional)",folder,"Pasta onde o programa começa. Pode deixar vazio.");root.Children.Add(programPanel);
@@ -71,6 +73,8 @@ public sealed class ActionEditor : UserControl
         soundPanel.Visibility=sound?Visibility.Visible:Visibility.Collapsed;soundVolume.Value=action.SoundVolume;soundVolumeLabel.Text="Volume deste som: "+action.SoundVolume+"%";soundLoop.IsChecked=action.SoundLoop;soundBehavior.SelectedItem=Catalog.SoundBehaviors.FirstOrDefault(c=>c.Id==action.SoundBehavior)??Catalog.SoundBehaviors[0];
         programPanel.Visibility=k=="program"?Visibility.Visible:Visibility.Collapsed;macroPanel.Visibility=k=="sequence"?Visibility.Visible:Visibility.Collapsed;delayPanel.Visibility=k=="delay"?Visibility.Visible:Visibility.Collapsed;
         capture.Visibility=k=="shortcut"?Visibility.Visible:Visibility.Collapsed;browse.Visibility=k is "open" or "program" or "soundPlay"?Visibility.Visible:Visibility.Collapsed;browse.Content=sound?"Escolher som…":"Escolher arquivo / programa";
+        shortcutPanel.Visibility=k=="shortcut"?Visibility.Visible:Visibility.Collapsed;
+        shortcutProcess.Text=action.ShortcutProcess??"";
         value.AcceptsReturn=k=="text";value.MinHeight=k=="text"?85:38;
         valueLabel.Text=sound?"Arquivo do som (MP3 / WAV)":k=="text"?"Texto para digitar":k.EndsWith("Set")?"Volume desejado (0 a 100%)":k=="shortcut"?"Atalho (ex.: Ctrl+Shift+M)":"Caminho do programa, arquivo ou site";
         value.Text=action.Value;step.Text=action.Step.ToString();arguments.Text=action.Arguments;folder.Text=action.WorkingDirectory;delay.Text=action.DelayMs.ToString();repeat.Text=action.Repeat.ToString();
@@ -106,7 +110,7 @@ public sealed class ActionEditor : UserControl
             "program"=>"Informe o executável e seus argumentos separadamente. Para scripts, escolha o interpretador e passe o arquivo nos argumentos.",
             "holdLayer"=>"A camada muda enquanto a tecla fica pressionada, se o firmware mantiver esse evento. Use uma tecla ou o clique do knob.",
             "led"=>"Envia um dos 3 modos encontrados no programa original e grava o ajuste no teclado. Cor RGB, brilho e velocidade não são expostos por este protocolo.",
-            "shortcut"=>"Use Capturar atalho ou digite a combinação. O atalho é enviado ao aplicativo em primeiro plano.",
+            "shortcut"=>"Use Capturar atalho ou digite a combinação. Preencha Aplicativo de destino para trazer uma janela específica para frente.",
             "appUp" or "appDown" or "appMute" or "appSet"=>"Reproduza um som para o aplicativo aparecer. Você também pode digitar chrome ou Discord, por exemplo.",
             "delay"=>"Este passo espera sem travar o painel nem impedir a troca de camadas.",
             "cancelMacro"=>"Interrompe uma sequência, inclusive durante uma pausa entre passos.",
@@ -142,6 +146,7 @@ public sealed class ActionEditor : UserControl
         if(a.Name=="")a.Name=Catalog.Kinds.First(c=>c.Id==a.Kind).Name;
         if(choicePanel.Visibility==Visibility.Visible)a.Value=(choice.SelectedItem as Choice)?.Id??"";
         if(stepPanel.Visibility==Visibility.Visible)a.Step=int.TryParse(step.Text,out var n)?n:0;
+        if(a.Kind=="shortcut"&&!string.IsNullOrWhiteSpace(shortcutProcess.Text))a.ShortcutProcess=WindowShortcut.ProcessName(shortcutProcess.Text);
         if(a.Kind=="delay")a.DelayMs=int.TryParse(delay.Text,out var ms)?ms:-1;
         if(a.Kind=="sequence")a.Repeat=int.TryParse(repeat.Text,out var repeats)?repeats:0;
         if(a.Kind=="soundPlay"){a.SoundVolume=(int)Math.Round(soundVolume.Value);a.SoundLoop=soundLoop.IsChecked==true;a.SoundBehavior=(soundBehavior.SelectedItem as Choice)?.Id??"restart";}

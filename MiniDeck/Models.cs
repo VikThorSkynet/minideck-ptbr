@@ -14,6 +14,8 @@ public sealed class DeckAction
     public string Kind { get; set; } = "none";
     public string Target { get; set; } = "";
     public string Value { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ShortcutProcess { get; set; }
     public int Step { get; set; } = 5;
     public string Arguments { get; set; } = "";
     public string WorkingDirectory { get; set; } = "";
@@ -23,7 +25,7 @@ public sealed class DeckAction
     public string SoundBehavior { get; set; } = "restart";
     public bool SoundLoop { get; set; }
     public List<DeckAction> Steps { get; set; } = new();
-    public DeckAction Copy() => new() { Name=Name, Kind=Kind, Target=Target, Value=Value, Step=Step, Arguments=Arguments, WorkingDirectory=WorkingDirectory, DelayMs=DelayMs, Repeat=Repeat, SoundVolume=SoundVolume, SoundBehavior=SoundBehavior, SoundLoop=SoundLoop, Steps=Steps.Select(s=>s.Copy()).ToList() };
+    public DeckAction Copy() => new() { Name=Name, Kind=Kind, Target=Target, Value=Value, ShortcutProcess=ShortcutProcess, Step=Step, Arguments=Arguments, WorkingDirectory=WorkingDirectory, DelayMs=DelayMs, Repeat=Repeat, SoundVolume=SoundVolume, SoundBehavior=SoundBehavior, SoundLoop=SoundLoop, Steps=Steps.Select(s=>s.Copy()).ToList() };
 }
 public sealed class DeckLayer
 {

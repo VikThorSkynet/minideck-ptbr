@@ -69,6 +69,16 @@ public static class SelfTests
         Test("Últimos modos de LED enviados são preservados no perfil",()=>{var c=DeckConfig.Create();c.LedModes[1]=2;c.LedModes[3]=0;var loaded=ProfileStore.Parse(JsonSerializer.Serialize(c,Catalog.Json));Equal(loaded.LedModes[1],2);Equal(loaded.LedModes[3],0);});
         Test("Referência a camada inexistente é detectada também dentro de macros",()=>{var c=DeckConfig.Create();c.Layers[0].Actions[1]=new(){Kind="sequence",Steps=new(){new(){Kind="layer",Target="inexistente"}}};Throws(c.Validate);});
         Test("Destaque continua legível com cores claras, escuras ou vermelhas",()=>{Equal(Ui.InkFor("#FFFFFF"),"#000000");Equal(Ui.InkFor("#000000"),"#FFFFFF");Equal(Ui.InkFor("#FF0000"),"#000000");});
+        Test("Atalho com destino sobrevive à cópia e ao perfil; ações anteriores continuam sem destino",()=>{
+            var config=DeckConfig.Create();var source=new DeckAction{Kind="shortcut",Value="Ctrl+Shift+D",ShortcutProcess="ChatGPT.exe"};
+            config.Layers[0].Actions[1]=source.Copy();
+            var roundtrip=ProfileStore.Parse(JsonSerializer.Serialize(config,Catalog.Json));
+            Equal(roundtrip.Layers[0].Actions[1].ShortcutProcess,"ChatGPT.exe");
+            Equal(roundtrip.Layers[2].Actions[1].ShortcutProcess,null);
+            Equal(WindowShortcut.ProcessName(" ChatGPT.exe "),"ChatGPT");
+            source.ShortcutProcess=@"C:\ChatGPT.exe";
+            Throws(()=>ActionRules.Validate(source));
+        });
         SoundboardTests.Register(Test);
         HotkeyTests.Register(Test);
         File.WriteAllText(path,JsonSerializer.Serialize(new { Passed=passed, Failed=failed, Tests=results, Note="Sem gravação USB, sem entrada simulada e sem alteração de áudio." },Catalog.Json));return failed==0?0:1;
