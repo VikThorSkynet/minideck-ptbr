@@ -91,7 +91,7 @@ public partial class MainWindow
         else switch(action.Kind) {
             case "shortcut":
                 if(string.IsNullOrWhiteSpace(action.ShortcutProcess))InputSender.Shortcut(action.Value);
-                else await WindowShortcut.Send(action.ShortcutProcess,action.Value,token);
+                else await WindowShortcut.Send(this,action.ShortcutProcess,action.Value,token);
                 break;
             case "media":InputSender.Media(action.Value);break;
             case "text":InputSender.Text(action.Value);break;

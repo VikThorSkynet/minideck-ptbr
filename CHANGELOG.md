@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.3.4
+
+- Ações com aplicativo de destino podem obter permissão de ativação pelo atalho global do Windows quando o MiniDeck está em segundo plano.
+
 ## 1.3.3
 
 - Atalhos de teclado podem focar um aplicativo específico em qualquer monitor antes de enviar as teclas.
