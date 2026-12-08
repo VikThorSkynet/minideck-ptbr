@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -38,6 +39,8 @@ public partial class MainWindow : Window
     private bool updatingSoundControls;
     private int selectedSlot=1;
     private readonly Dictionary<int,Button> slotButtons=new();
+    private readonly DispatcherTimer rawFallbackTimer=new(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(18)};
+    private readonly Queue<(int Vk,bool Down,uint Time,int Version)> rawFallback=new();
     private readonly DispatcherTimer connectionTimer=new(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
     private readonly DispatcherTimer profileTimer=new(DispatcherPriority.ApplicationIdle){Interval=TimeSpan.FromMilliseconds(450)};
     private System.Windows.Forms.NotifyIcon? tray;
@@ -68,17 +71,21 @@ public partial class MainWindow : Window
         StartInTrayBox.IsChecked=config.StartInTray;
         BuildHelp(); ShowPage("deck"); ready=true; RenderDeck(); LoadEditor(); RefreshHardwareSlots(); RefreshBridge();RefreshSoundControls();
         profileTimer.Tick+=(_,_)=>SaveLocal();
+        rawFallbackTimer.Tick+=(_,_)=>DrainRawFallback();
         SourceInitialized+=(_,_)=> {
             try {
                 input=new RawKeyboard(new WindowInteropHelper(this).Handle);
-                input.Key+=(vk,down)=>{if(!config.LayerHotkeysEnabled)OnPhysicalKey(vk,down);};
+                input.Key+=OnRawKey;
                 input.MiniDeviceChanged+=OnMiniDeviceChanged;
+            }catch(Win32Exception e){SetStatus("Não foi possível iniciar a leitura USB. "+e.Message,true);}
+            try {
                 reservedKeys=new ReservedFunctionHook();
                 reservedKeys.Key+=(vk,down,version)=>Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{
                     if(!exitRequested&&reservedKeys.RoutingVersion==version)OnPhysicalKey(vk,down);
                 }));
-                UpdateInputRouting();
-            }catch(Exception e){config.BridgeEnabled=false;RefreshBridge();SetStatus("Ações pausadas: não foi possível receber/isolar as teclas. "+e.Message,true);}
+            }catch(InvalidOperationException e){SetStatus("Isolamento indisponível. A leitura USB pode executar ações internas. "+e.Message,true);}
+            if(input==null&&(reservedKeys==null||!config.LayerHotkeysEnabled))config.BridgeEnabled=false;
+            RefreshBridge();
             if(store.LoadWarning!=null)SetStatus(store.LoadWarning,true);
             RefreshConnection();
             connectionTimer.Start();
@@ -89,7 +96,7 @@ public partial class MainWindow : Window
             if(busy) { e.Cancel=true; SetStatus("Aguarde o envio ao teclado terminar."); return; }
             SaveLocal();
             if(!exitRequested&&(config.BridgeEnabled||config.StartInTray)) { e.Cancel=true;ShowTray(); }
-            else {exitRequested=true;reservedKeys?.Configure(false,0);ReleaseExternalKeys();reservedKeys?.Dispose();sequences.Dispose();sounds.Dispose();input?.Dispose();connectionTimer.Stop();tray?.Dispose();if(compact!=null){compact.AllowClose=true;compact.Close();}}
+            else {exitRequested=true;ClearRawFallback();reservedKeys?.Configure(false,0);ReleaseExternalKeys();reservedKeys?.Dispose();sequences.Dispose();sounds.Dispose();input?.Dispose();connectionTimer.Stop();tray?.Dispose();if(compact!=null){compact.AllowClose=true;compact.Close();}}
         };
     }
     private void InitializeTray()
@@ -175,6 +182,7 @@ public partial class MainWindow : Window
         ConnectionText.Foreground=Color(miniConnected?"#68DFC3":"#E7BA75");
         UpdateInputRouting();
         if(reset) {
+            ClearRawFallback();
             reservedKeys?.ResetPressedKeys();
             input?.ResetPressedKeys();
             engine.ReleaseAll();
@@ -337,7 +345,7 @@ public partial class MainWindow : Window
     private async void BridgeClick(object sender,RoutedEventArgs e)
     {
         if(config.BridgeEnabled) {config.BridgeEnabled=false;engine.ReleaseAll();SaveLocal();RefreshBridge();SetStatus("Ações pausadas. Os comandos na memória do teclado foram mantidos.");return;}
-        if(config.LayerHotkeysEnabled&&reservedKeys?.Running!=true){SetStatus("Reabra o MiniDeck para iniciar o isolamento de atalhos, ou desmarque Atalhos exclusivos para usar o modo compartilhado.",true);return;}
+        if(input==null&&(!config.LayerHotkeysEnabled||reservedKeys?.Running!=true)){SetStatus("Reabra o MiniDeck para iniciar a captura do teclado.",true);return;}
         if(config.BridgePrepared){config.BridgeEnabled=true;SaveLocal();RefreshBridge();SetStatus("Ações retomadas.");return;}
         var slots=config.Slots().ToList();
         if(slots.Count>12){SetStatus("O modo de camadas aceita até 12 entradas: cada knob usa 3. Para 6 teclas, você pode usar até 2 knobs. A gravação direta aceita o layout completo.",true);return;}

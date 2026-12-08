@@ -13,7 +13,7 @@ public sealed class RawKeyboard : IDisposable
     private readonly HwndSource source;
     private readonly Dictionary<IntPtr,bool> miniDevices=new();
     private readonly HashSet<(IntPtr,int)> held=new();
-    public event Action<int,bool>? Key;
+    public event Action<int,bool,uint>? Key;
     public event Action? MiniDeviceChanged;
     public RawKeyboard(IntPtr hwnd)
     {
@@ -43,7 +43,9 @@ public sealed class RawKeyboard : IDisposable
         if(Identify(packet.Header.Device)!=true)return IntPtr.Zero;
         bool down=(packet.Keyboard.Flags&1)==0;
         var key=(packet.Header.Device,(int)packet.Keyboard.VKey);
-        if(down?held.Add(key):held.Remove(key))Key?.Invoke(key.Item2,down);
+        if(down&&!held.Add(key))return IntPtr.Zero;
+        if(!down)held.Remove(key);
+        Key?.Invoke(key.Item2,down,unchecked((uint)GetMessageTime()));
         // DefWindowProc must still process foreground WM_INPUT cleanup.
         return IntPtr.Zero;
     }
@@ -69,6 +71,7 @@ public sealed class RawKeyboard : IDisposable
     [StructLayout(LayoutKind.Sequential)] private struct Packet { public Header Header; public Keyboard Keyboard; public ulong UnionPadding; }
     [StructLayout(LayoutKind.Sequential)] private struct DeviceEntry { public IntPtr Handle; public uint Type; }
     [DllImport("user32.dll",SetLastError=true)] private static extern bool RegisterRawInputDevices(RawDevice[] devices,uint count,uint size);
+    [DllImport("user32.dll")] private static extern int GetMessageTime();
     [DllImport("user32.dll")] private static extern uint GetRawInputData(IntPtr raw,uint cmd,out Packet data,ref uint size,uint header);
     [DllImport("user32.dll")] private static extern uint GetRawInputDeviceList([Out] DeviceEntry[]? devices,ref uint count,uint size);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern uint GetRawInputDeviceInfo(IntPtr device,uint cmd,StringBuilder? data,ref uint size);

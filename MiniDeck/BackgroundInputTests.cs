@@ -110,6 +110,19 @@ internal static class BackgroundInputTests
                 deck.TestActionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(deck.ActiveText.Text=="Em uso: "+config.Layers[2].Name,"O botão Testar ação executa a mudança de camada imediatamente");
 
+                int beforeFallback=observed.Count;
+                deck.OnRawKey(0x80,true,1000);
+                deck.OnRawKey(0x80,false,1050);
+                await WaitFor(()=>deck.StatusText.Text.Contains("isolamento indisponível",StringComparison.Ordinal));
+                Check(observed.Count==beforeFallback,"Leitura USB de reserva evita reenviar um atalho externo sem isolamento");
+
+                AssertFocus();
+                deck.OnRawKey(0x81,true,1100);
+                deck.OnRawKey(0x81,false,1150);
+                await WaitFor(()=>profile.Load().ActiveLayer==config.Layers[0].Id);
+                Check(deck.ActiveText.Text=="Em uso: "+config.Layers[0].Name&&!deck.IsVisible,
+                    "Tecla 6 troca de camada pela leitura USB com isolamento ativo, mesmo sem evento do hook");
+
                 void AssertFocus()=>Require(GetForegroundWindow()==receiverHandle&&!deck.IsVisible,"A janela de teste perdeu o foco durante o envio.");
                 void Check(bool value,string label){Require(value,label);checks.Add(label);}
             }catch(Exception e){error=e;}
