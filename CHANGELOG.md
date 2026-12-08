@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.3.5
+
+- A leitura USB em segundo plano serve de reserva quando o isolamento não recebe o evento. Ações internas, como trocar camada e mutar o microfone, continuam funcionando quando o Windows entrega o evento USB.
+
 ## 1.3.4
 
 - Ações com aplicativo de destino podem obter permissão de ativação pelo atalho global do Windows quando o MiniDeck está em segundo plano.

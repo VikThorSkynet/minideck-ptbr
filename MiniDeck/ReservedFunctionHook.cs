@@ -13,6 +13,8 @@ public sealed class ReservedFunctionHook : IDisposable
     private readonly ManualResetEventSlim ready=new();
     private readonly ReservedFunctionPolicy policy=new();
     private readonly HookProc callback;
+    private readonly ReservedKeyHistory blockedKeys=new();
+    private int rawReleases;
     private Exception? startupError;
     private IntPtr hook;
     private uint threadId;
@@ -36,6 +38,8 @@ public sealed class ReservedFunctionHook : IDisposable
         if(previous.Active==enabled&&previous.Count==count)return;
         Volatile.Write(ref routing,previous with { Active=enabled,Count=count,Version=previous.Version+1 });
     }
+    internal bool WasBlocked(int vk,bool down,uint time,int version)=>blockedKeys.Matches(vk,down,time,version);
+    internal void ReleaseFromRaw(int vk)=>Interlocked.Or(ref rawReleases,1<<(vk-0x7C));
     public void ResetPressedKeys()
     {
         var previous=Volatile.Read(ref routing);
@@ -58,7 +62,9 @@ public sealed class ReservedFunctionHook : IDisposable
             var key=Marshal.PtrToStructure<HookKey>(data);bool down=message.ToInt64() is 0x100 or 0x104;
             var current=Volatile.Read(ref routing);
             if(seenReset!=current.Reset){policy.Reset();seenReset=current.Reset;}
+            policy.Release(Interlocked.Exchange(ref rawReleases,0));
             var decision=policy.Handle((int)key.Vk,down,(key.Flags&0x10)!=0,current.Active,current.Count);
+            if(decision.Block)blockedKeys.Add((int)key.Vk,down,key.Time,current.Version);
             if(decision.Notify&&current.Active){try{Key?.Invoke((int)key.Vk,down,current.Version);}catch(InvalidOperationException){}}
             if(decision.Block)return new IntPtr(1);
         }

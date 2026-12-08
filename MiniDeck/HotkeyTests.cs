@@ -71,6 +71,21 @@ public static class HotkeyTests
         test("Reserva: tecla solta sem pressão interceptada passa sem deixar evento preso no destino",()=>{
             var p=new ReservedFunctionPolicy();Check(p.Handle(0x80,false,false,true,9)==(false,false));Check(p.Handle(0x87,true,false,true,9)==(false,false));
         });
+        test("Entrada USB identifica uma transição já bloqueada sem confundir tecla, estado ou conexão",()=>{
+            var history=new ReservedKeyHistory();
+            history.Add(0x81,true,uint.MaxValue-2,4);
+            Check(history.Matches(0x81,true,2,4));
+            Check(!history.Matches(0x81,false,2,4)&&!history.Matches(0x80,true,2,4)&&!history.Matches(0x81,true,2,5));
+            Check(!history.Matches(0x81,true,40,4));
+        });
+        test("Uma soltura pela leitura USB destrava somente a tecla que a recebeu",()=>{
+            var policy=new ReservedFunctionPolicy();
+            policy.Handle(0x81,true,false,true,9);
+            policy.Handle(0x80,true,false,true,9);
+            policy.Release(1<<(0x81-0x7C));
+            Check(policy.Handle(0x81,true,false,true,9)==(true,true));
+            Check(policy.Handle(0x80,true,false,true,9)==(true,false));
+        });
         test("Reserva: a primeira pressão após reconectar funciona mesmo se a soltura anterior foi perdida",()=>{
             var p=new ReservedFunctionPolicy();Check(p.Handle(0x80,true,false,true,9)==(true,true));
             p.Reset();Check(p.Handle(0x80,true,false,true,9)==(true,true));Check(p.Handle(0x80,false,false,true,9)==(true,true));

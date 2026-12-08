@@ -48,7 +48,39 @@ public partial class MainWindow
         }catch(OperationCanceledException){SetStatus("Sequência interrompida.");}catch(Exception ex){SetStatus(ex.Message,true);}
         finally{button.IsEnabled=true;}
     }
-    internal async void OnPhysicalKey(int vk,bool down)
+    internal void OnRawKey(int vk,bool down,uint time)
+    {
+        if(exitRequested)return;
+        if(!config.LayerHotkeysEnabled){OnPhysicalKey(vk,down);return;}
+        if(!CanUseRawFallback)return;
+
+        int version=reservedKeys?.RoutingVersion??-1;
+        if(reservedKeys?.WasBlocked(vk,down,time,version)==true)return;
+        rawFallback.Enqueue((vk,down,time,version));
+        rawFallbackTimer.Start();
+    }
+
+    private bool CanUseRawFallback=>config.BridgeEnabled&&config.BridgePrepared&&miniConnected&&!busy;
+
+    private void DrainRawFallback()
+    {
+        rawFallbackTimer.Stop();
+        while(rawFallback.TryDequeue(out var key)) {
+            if(exitRequested||!config.LayerHotkeysEnabled||!CanUseRawFallback||key.Version!=(reservedKeys?.RoutingVersion??-1))continue;
+            // The hook normally suppresses delivery. If both routes see the transition, use it only once.
+            if(reservedKeys?.WasBlocked(key.Vk,key.Down,key.Time,key.Version)==true)continue;
+            if(!key.Down)reservedKeys?.ReleaseFromRaw(key.Vk);
+            OnPhysicalKey(key.Vk,key.Down,fromRawFallback:true);
+        }
+    }
+
+    private void ClearRawFallback()
+    {
+        rawFallbackTimer.Stop();
+        rawFallback.Clear();
+    }
+
+    internal async void OnPhysicalKey(int vk,bool down,bool fromRawFallback=false)
     {
         var slot=config.Slots().FirstOrDefault(s=>config.TriggerVk(s.Id)==vk);
         if(slot==null)return;
@@ -59,6 +91,12 @@ public partial class MainWindow
             if(down&&config.LayerHotkeysEnabled&&(engine.Current.Actions.GetValueOrDefault(slot.Id)?.Kind??"none")=="none") {
                 var shortcut=LayerHotkeys.Get(config,engine.Current,slot.Id);
                 if(shortcut==null){SetStatus(slot.Id>12?"Knob sem ação: escolha uma função ou Atalho de teclado.":"Esta camada não tem atalho F automático disponível. Configure uma ação ou um atalho manual.");return;}
+                if(fromRawFallback) {
+                    bool original=shortcut.Modifiers==0&&shortcut.Function+0x6F==vk;
+                    SetStatus(original?slot.Name+" · "+shortcut.Label+" original do Windows.":
+                        slot.Name+" · isolamento indisponível para enviar "+shortcut.Label+".",!original);
+                    return;
+                }
                 externalKeys.Press(slot.Id,shortcut);SetStatus(slot.Name+" → "+shortcut.Label+" · "+engine.Current.Name);return;
             }
             string previousLayer=config.ActiveLayer;
@@ -126,7 +164,7 @@ public partial class MainWindow
     {
         bool active=config.LayerHotkeysEnabled&&config.BridgeEnabled&&config.BridgePrepared&&miniConnected&&!busy;
         reservedKeys?.Configure(active,Math.Min(12,config.KeyCount+config.KnobCount*3));
-        if(!active)ReleaseExternalKeys();
+        if(!active){ClearRawFallback();ReleaseExternalKeys();}
     }
     private void ReleaseExternalKeys()
     {

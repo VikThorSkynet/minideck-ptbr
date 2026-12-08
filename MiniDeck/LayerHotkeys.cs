@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace MiniDeck;
 
@@ -70,11 +71,36 @@ public sealed class HeldShortcutOutput
     public void ReleaseAll(){Exception? error=null;foreach(int slot in held.Keys.ToArray())try{Release(slot);}catch(Exception e){error??=e;}if(error!=null)throw error;}
 }
 
+// The low-level hook writes on its own thread. Raw Input checks the recent transitions on the UI thread.
+internal sealed class ReservedKeyHistory
+{
+    private sealed record Transition(int Vk,bool Down,uint Time,int Version);
+    private readonly Transition?[] recent=new Transition?[64];
+    private int next;
+
+    internal void Add(int vk,bool down,uint time,int version)
+    {
+        Volatile.Write(ref recent[next],new Transition(vk,down,time,version));
+        next=(next+1)%recent.Length;
+    }
+
+    internal bool Matches(int vk,bool down,uint time,int version)
+    {
+        for(int i=0;i<recent.Length;i++) {
+            var item=Volatile.Read(ref recent[i]);
+            if(item!=null&&item.Vk==vk&&item.Down==down&&item.Version==version&&
+                Math.Abs((long)unchecked((int)(time-item.Time)))<=8)return true;
+        }
+        return false;
+    }
+}
+
 // Pure policy, shared by the native hook and regression tests.
 public sealed class ReservedFunctionPolicy
 {
     private readonly HashSet<int> held=new();
     public void Reset()=>held.Clear();
+    internal void Release(int mask){if(mask!=0)held.RemoveWhere(vk=>(mask&(1<<(vk-0x7C)))!=0);}
     public (bool Block,bool Notify) Handle(int vk,bool down,bool injected,bool active,int count)
     {
         if(injected||vk<0x7C||vk>0x87)return (false,false);
