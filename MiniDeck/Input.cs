@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Interop;
 
 namespace MiniDeck;
@@ -122,7 +124,20 @@ public static class InputSender
     public static ushort ScanCode(ushort vk) => (ushort)MapVirtualKey(vk,0);
     private static Input K(ushort vk,bool up=false) => new(){Type=1,Data=new(){Key=new(){Vk=vk,Scan=ScanCode(vk),Flags=(up?2u:0u)|(vk is >=0x21 and <=0x2E or 0x5B or 0x5C or 0xA3 or 0xA5?1u:0u)}}};
     public static void KeyTransitions(IReadOnlyList<(ushort Key,bool Up)> keys){if(keys.Count>0)Send(keys.Select(k=>K(k.Key,k.Up)));}
-    public static void Shortcut(string text) { var keys=text.Split('+',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Select(Vk).ToArray(); if(keys.Length==0) throw new FormatException("Informe um atalho, como Ctrl+Shift+M."); Send(keys.Select(v=>K(v)).Concat(keys.Reverse().Select(v=>K(v,true)))); }
+    // OBS and many games read the key state every 25 ms instead of receiving messages.
+    // A press must last at least two of those readings to be noticed.
+    public const int MinimumHoldMs=60;
+    private static readonly SemaphoreSlim shortcutQueue=new(1,1);
+    public static async Task ShortcutAsync(string text,CancellationToken token)
+    {
+        var keys=text.Split('+',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Select(Vk).ToArray();
+        if(keys.Length==0)throw new FormatException("Informe um atalho, como Ctrl+Shift+M.");
+        await shortcutQueue.WaitAsync(token);
+        try {
+            try { Send(keys.Select(v=>K(v)));await Task.Delay(MinimumHoldMs,CancellationToken.None); }
+            finally { Send(keys.Reverse().Select(v=>K(v,true))); }
+        }finally{shortcutQueue.Release();}
+    }
     public static void Media(string type) { ushort vk=type switch {"play"=>0xB3,"next"=>0xB0,"previous"=>0xB1,"stop"=>0xB2,"mute"=>0xAD,"up"=>0xAF,"down"=>0xAE,_=>throw new FormatException("Ação de mídia inválida.")}; Send(new[]{K(vk),K(vk,true)}); }
     public static void Text(string text)
     {

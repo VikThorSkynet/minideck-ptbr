@@ -137,7 +137,7 @@
       <TextBlock x:Name="EditorLayer" Style="{StaticResource Caption}" ToolTip="Camada em edição e o atalho que esta entrada envia quando estiver como “Sem ação”."/>
       <Border Style="{StaticResource InfoBox}" Margin="0,0,0,14" Padding="12,10">
        <StackPanel>
-        <CheckBox x:Name="LayerHotkeysBox" Content="Atalhos exclusivos por camada" Foreground="#68DFC3" FontWeight="SemiBold" Checked="LayerHotkeysChanged" Unchecked="LayerHotkeysChanged" ToolTip="Ligado (recomendado): cada tecla “Sem ação” envia uma combinação diferente em cada camada (ex.: F17, depois Ctrl+F17), para você cadastrar no OBS, Discord ou outro programa. Os F13–F24 físicos ficam reservados para o MiniDeck.&#10;Desligado: modo compartilhado antigo, em que os F13–F24 também chegam aos outros programas."/>
+        <CheckBox x:Name="LayerHotkeysBox" Content="Atalhos exclusivos por camada" Foreground="#68DFC3" FontWeight="SemiBold" Checked="LayerHotkeysChanged" Unchecked="LayerHotkeysChanged" ToolTip="Ligado (recomendado): cada tecla “Sem ação” envia uma combinação diferente em cada camada (ex.: Ctrl+F17, depois Alt+F17), para você cadastrar no OBS, Discord ou outro programa. Os F13–F24 físicos ficam reservados para o MiniDeck.&#10;Desligado: modo compartilhado antigo, em que os F13–F24 também chegam aos outros programas."/>
         <TextBlock Text="Ligado: tecla “Sem ação” = atalho único da camada, para usar em outros programas (OBS, Discord…)." Foreground="#93A3B8" FontSize="11.5" Margin="22,4,0,0"/>
        </StackPanel>
       </Border>

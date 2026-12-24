@@ -13,6 +13,8 @@ namespace MiniDeck;
 public partial class MainWindow
 {
     private Task audioActions=Task.CompletedTask;
+    private readonly Dictionary<int,long> externalPresses=new();
+    private readonly Dictionary<int,LayerShortcut> fallbackShortcuts=new();
     private void LoadEditor()
     {
         var slot=config.Slots().FirstOrDefault(s=>s.Id==selectedSlot)??config.Slots().First();selectedSlot=slot.Id;
@@ -65,19 +67,23 @@ public partial class MainWindow
     private void DrainRawFallback()
     {
         rawFallbackTimer.Stop();
+        bool missed=false;
         while(rawFallback.TryDequeue(out var key)) {
             if(exitRequested||!config.LayerHotkeysEnabled||!CanUseRawFallback||key.Version!=(reservedKeys?.RoutingVersion??-1))continue;
             // The hook normally suppresses delivery. If both routes see the transition, use it only once.
             if(reservedKeys?.WasBlocked(key.Vk,key.Down,key.Time,key.Version)==true)continue;
             if(!key.Down)reservedKeys?.ReleaseFromRaw(key.Vk);
+            if(key.Down){missed=true;InputLog.Missed(store.Folder,config,engine.Current,key.Vk);}
             OnPhysicalKey(key.Vk,key.Down,fromRawFallback:true);
         }
+        if(missed)reservedKeys?.Reinstall();
     }
 
     private void ClearRawFallback()
     {
         rawFallbackTimer.Stop();
         rawFallback.Clear();
+        fallbackShortcuts.Clear();
     }
 
     internal async void OnPhysicalKey(int vk,bool down,bool fromRawFallback=false)
@@ -85,19 +91,22 @@ public partial class MainWindow
         var slot=config.Slots().FirstOrDefault(s=>config.TriggerVk(s.Id)==vk);
         if(slot==null)return;
         try {
-            if(!down)externalKeys.Release(slot.Id);
+            if(!down)ReleaseExternalKey(slot.Id);
+            if(fallbackShortcuts.Remove(slot.Id,out var pending)&&!down&&config.BridgeEnabled&&!busy) {
+                PressExternalKey(slot.Id,pending);ReleaseExternalKey(slot.Id);
+            }
             ShowPhysicalKey(slot.Id,down);
             if(!config.BridgeEnabled||busy){if(down)SetStatus(slot.Name+" recebida · ações pausadas.");return;}
             if(down&&config.LayerHotkeysEnabled&&(engine.Current.Actions.GetValueOrDefault(slot.Id)?.Kind??"none")=="none") {
                 var shortcut=LayerHotkeys.Get(config,engine.Current,slot.Id);
                 if(shortcut==null){SetStatus(slot.Id>12?"Knob sem ação: escolha uma função ou Atalho de teclado.":"Esta camada não tem atalho F automático disponível. Configure uma ação ou um atalho manual.");return;}
                 if(fromRawFallback) {
-                    bool original=shortcut.Modifiers==0&&shortcut.Function+0x6F==vk;
-                    SetStatus(original?slot.Name+" · "+shortcut.Label+" original do Windows.":
-                        slot.Name+" · isolamento indisponível para enviar "+shortcut.Label+".",!original);
+                    // The plain key also reached Windows. Wait for its release, or it would cut this shortcut short.
+                    fallbackShortcuts[slot.Id]=shortcut;
+                    SetStatus(slot.Name+" → "+shortcut.Label+" · "+engine.Current.Name+" · leitura USB");
                     return;
                 }
-                externalKeys.Press(slot.Id,shortcut);SetStatus(slot.Name+" → "+shortcut.Label+" · "+engine.Current.Name);return;
+                PressExternalKey(slot.Id,shortcut);SetStatus(slot.Name+" → "+shortcut.Label+" · "+engine.Current.Name);return;
             }
             string previousLayer=config.ActiveLayer;
             var action=engine.Handle(slot.Id,down);
@@ -128,7 +137,7 @@ public partial class MainWindow
         }
         else switch(action.Kind) {
             case "shortcut":
-                if(string.IsNullOrWhiteSpace(action.ShortcutProcess))InputSender.Shortcut(action.Value);
+                if(string.IsNullOrWhiteSpace(action.ShortcutProcess))await InputSender.ShortcutAsync(action.Value,token);
                 else await WindowShortcut.Send(this,action.ShortcutProcess,action.Value,token);
                 break;
             case "media":InputSender.Media(action.Value);break;
@@ -165,6 +174,22 @@ public partial class MainWindow
         bool active=config.LayerHotkeysEnabled&&config.BridgeEnabled&&config.BridgePrepared&&miniConnected&&!busy;
         reservedKeys?.Configure(active,Math.Min(12,config.KeyCount+config.KnobCount*3));
         if(!active){ClearRawFallback();ReleaseExternalKeys();}
+    }
+    private void PressExternalKey(int slot,LayerShortcut shortcut)
+    {
+        externalKeys.Release(slot); // A quick second tap may arrive before the first one is let go.
+        externalPresses[slot]=Environment.TickCount64;
+        externalKeys.Press(slot,shortcut);
+    }
+    private async void ReleaseExternalKey(int slot)
+    {
+        if(!externalKeys.IsHeld(slot))return;
+        long pressed=externalPresses.GetValueOrDefault(slot);
+        try {
+            long wait=pressed+InputSender.MinimumHoldMs-Environment.TickCount64;
+            if(wait>0)await Task.Delay((int)wait);
+            if(externalPresses.GetValueOrDefault(slot)==pressed)externalKeys.Release(slot);
+        }catch(Exception e){if(!exitRequested)SetStatus(e.Message,true);}
     }
     private void ReleaseExternalKeys()
     {

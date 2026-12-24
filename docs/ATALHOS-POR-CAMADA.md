@@ -12,14 +12,13 @@ Este modo resolve o caso de um mesmo botão físico disparar o atalho de dois pr
 
 O MiniDeck não modifica os atalhos salvos no OBS, no programa de ditado ou em outro aplicativo. Remova/substitua os atalhos antigos nesses programas para fazer a migração.
 
-**Exemplo:** com seis teclas, a tecla 5 na primeira camada envia F17; na segunda, F23; na terceira, Ctrl+F17. Mantenha no OBS a combinação da camada OBS e recadastre no ditado a combinação da camada de ditado.
+**Exemplo:** com seis teclas, em um perfil novo, a tecla 5 na primeira camada envia Ctrl+F17; na segunda, Ctrl+F23; na terceira, Alt+F17. Mantenha no OBS a combinação da camada OBS e recadastre no ditado a combinação da camada de ditado.
 
 ## Faixas com seis teclas
 
 | Banco | Teclas 1–6 |
 |---|---|
-| 1 | F13–F18 |
-| 2 | F19–F24 |
+| 1 e 2 | Não usados desde a 1.4: seriam F13–F24 puros |
 | 3 | Ctrl+F13–F18 |
 | 4 | Ctrl+F19–F24 |
 | 5 | Alt+F13–F18 |
@@ -35,15 +34,19 @@ O MiniDeck não modifica os atalhos salvos no OBS, no programa de ditado ou em o
 | 15 | Ctrl+Alt+Shift+F13–F18 |
 | 16 | Ctrl+Alt+Shift+F19–F24 |
 
-O [Windows define F1–F24](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes). Não existe uma sequência nativa F25, F26 etc. Este modo oferece 96 combinações distintas com F13–F24 e Ctrl/Alt/Shift, sem usar a tecla Windows ou inventar códigos reservados.
+O [Windows define F1–F24](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes). Não existe uma sequência nativa F25, F26 etc. Este modo oferece 84 combinações distintas com F13–F24 e Ctrl/Alt/Shift, sem usar a tecla Windows ou inventar códigos reservados.
 
-A capacidade depende da quantidade de teclas: são 16 bancos de seis teclas ou oito de doze. O MiniDeck continua aceitando até 100 camadas de ações próprias. Se o banco passar da faixa automática, a tecla sem ação não envia uma combinação reutilizada: o painel pede uma ação ou um atalho manual. Use as ações do MiniDeck ou uma combinação manual que o seu programa aceite.
+A capacidade depende da quantidade de teclas: são 14 bancos de seis teclas ou sete de doze. O MiniDeck continua aceitando até 100 camadas de ações próprias. Se o banco passar da faixa automática, a tecla sem ação não envia uma combinação reutilizada: o painel pede uma ação ou um atalho manual. Use as ações do MiniDeck ou uma combinação manual que o seu programa aceite.
 
 Os bancos ficam salvos em `HotkeyBank` na camada e `NextHotkeyBank` no perfil. Renomear, reordenar ou excluir outra camada não altera o atalho já atribuído. Bancos excluídos não são reciclados automaticamente. Alterar a quantidade de teclas modifica a distribuição e exige recadastrar os atalhos externos.
 
+## Por que não há F puro
+
+O teclado emite F13–F24 puros. Um jogo em foco pode impedir que o MiniDeck retenha esse sinal, que então chega a todos os programas. Se o OBS tivesse F14 cadastrado, a tecla 2 acionaria esse comando em qualquer camada. **Não cadastre F13–F24 sem Ctrl, Alt ou Shift em outros programas.** Perfis anteriores à 1.4 recebem bancos novos nas camadas afetadas; as demais não mudam.
+
 ## Pressionar e soltar
 
-O atalho externo fica pressionado enquanto a tecla física estiver pressionada. Soltar a tecla libera a combinação original, mesmo se a camada mudou nesse intervalo. Isso permite atalhos de ditado enquanto segura, desde que o programa de destino suporte a combinação.
+O atalho externo fica pressionado enquanto a tecla física estiver pressionada. Soltar a tecla libera a combinação original, mesmo se a camada mudou nesse intervalo. Isso permite atalhos de ditado enquanto segura, desde que o programa de destino suporte a combinação. Toques curtos são mantidos por 60 ms. Se o isolamento falhar, o primeiro toque é enviado ao soltar a tecla.
 
 Teclas com ações configuradas — trocar de camada, tocar som, mídia, macro etc. — executam essas ações sem enviar um F adicional. **Sem ação nos knobs** permanece sem comando; para um knob, configure uma ação ou um **Atalho de teclado** explícito.
 

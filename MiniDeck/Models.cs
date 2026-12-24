@@ -54,6 +54,7 @@ public sealed class DeckConfig
     public bool StartInTray { get; set; }
     public bool LayerHotkeysEnabled {get;set;} = true;
     public int NextHotkeyBank {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore] public HashSet<string> MovedHotkeyLayers { get; }=new();
     public string ActiveLayer { get; set; } = "";
     public List<DeckLayer> Layers { get; set; } = new();
     public CompactSettings Compact { get; set; } = new();
@@ -156,7 +157,12 @@ public sealed class ProfileStore
     public DeckConfig Load()
     {
         if(!File.Exists(FilePath)) return DeckConfig.Create();
-        try { return Parse(File.ReadAllText(FilePath)); }
+        try {
+            var config=Parse(File.ReadAllText(FilePath));
+            // Keep the profile that still matches the shortcuts registered in the other programs.
+            if(config.MovedHotkeyLayers.Count>0)File.Copy(FilePath,Path.Combine(Folder,"perfil-antes-dos-novos-atalhos.json"),true);
+            return config;
+        }
         catch(Exception e) { LoadWarning="Não foi possível carregar seu perfil. O arquivo foi preservado. "+e.Message; return DeckConfig.Create(); }
     }
     public static DeckConfig Parse(string json) { var c=JsonSerializer.Deserialize<DeckConfig>(json,Catalog.Json)??throw new InvalidDataException("Perfil vazio."); c.Validate(); return c; }

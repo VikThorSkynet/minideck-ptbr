@@ -15,26 +15,45 @@ internal static class ModifierBits {public static bool HasFlagBits(this int valu
 
 public static class LayerHotkeys
 {
-    // Windows has F1–F24. These 96 distinct chords use only F13–F24 and Ctrl/Alt/Shift.
+    // Windows has F1–F24. These chords use only F13–F24 and Ctrl/Alt/Shift.
     private static readonly int[] Modifiers={0,1,2,4,3,5,6,7};
+    // The keyboard itself emits plain F13–F24. If a game keeps the hook from seeing a press, that plain
+    // key reaches every program, so no layer may use it: it would fire that layer's command from any layer.
+    private const int PhysicalTriggers=12;
     public const int Capacity=96;
+    public const int Available=Capacity-PhysicalTriggers;
+    public static int FirstBank(int keyCount)=>(PhysicalTriggers+keyCount-1)/keyCount;
     public static void EnsureBanks(DeckConfig config)
     {
+        int first=FirstBank(config.KeyCount);
         var used=new HashSet<int>();
         foreach(var layer in config.Layers.Where(l=>l.HotkeyBank>=0)) {
             if(layer.HotkeyBank>1000000||!used.Add(layer.HotkeyBank))throw new InvalidDataException("As camadas contêm bancos de atalhos inválidos ou repetidos.");
         }
         if(config.NextHotkeyBank<0||config.NextHotkeyBank>1000000||config.Layers.Any(l=>l.HotkeyBank< -1))throw new InvalidDataException("Banco de atalhos inválido.");
-        int next=Math.Max(config.NextHotkeyBank,used.Count==0?0:used.Max()+1);
-        foreach(var layer in config.Layers.Where(l=>l.HotkeyBank<0))layer.HotkeyBank=next++;
+        int next=Math.Max(first,Math.Max(config.NextHotkeyBank,used.Count==0?0:used.Max()+1));
+        foreach(var layer in config.Layers.Where(l=>l.HotkeyBank<first)) {
+            if(layer.HotkeyBank>=0)config.MovedHotkeyLayers.Add(layer.Id);
+            layer.HotkeyBank=next++;
+        }
         config.NextHotkeyBank=next;
     }
     public static LayerShortcut? Get(DeckConfig config,DeckLayer layer,int slot)
     {
         if(slot<1||slot>config.KeyCount)return null; // Knobs retain explicitly configured actions.
-        if(layer.HotkeyBank<0)EnsureBanks(config);
+        if(layer.HotkeyBank<FirstBank(config.KeyCount))EnsureBanks(config);
         long index=(long)layer.HotkeyBank*config.KeyCount+slot-1;
         return index<Capacity?new(13+(int)(index%12),Modifiers[index/12]):null;
+    }
+    // Layers whose shortcuts changed and that really send one: the other program must be updated.
+    public static string? MovedNotice(DeckConfig config)
+    {
+        var moved=config.Layers.Where(l=>config.MovedHotkeyLayers.Contains(l.Id)).Select(l=>{
+            var labels=Enumerable.Range(1,config.KeyCount).Where(s=>(l.Actions.GetValueOrDefault(s)?.Kind??"none")=="none")
+                .Select(s=>Get(config,l,s)).Where(s=>s!=null).Select(s=>s!.Label).ToArray();
+            return labels.Length==0?null:l.Name+": "+string.Join(", ",labels);
+        }).Where(t=>t!=null).ToArray();
+        return moved.Length==0?null:"Recadastre no outro programa os atalhos novos. "+string.Join(" · ",moved);
     }
     public static string Describe(DeckConfig config,DeckLayer layer,int slot)
     {
@@ -59,6 +78,7 @@ public sealed class HeldShortcutOutput
         held[slot]=keys;foreach(var key in keys)references[key]=references.GetValueOrDefault(key)+1;
         try{send(events);}catch{try{Release(slot);}catch{}throw;}
     }
+    public bool IsHeld(int slot)=>held.ContainsKey(slot);
     public bool Release(int slot)
     {
         if(!held.TryGetValue(slot,out var keys))return false;

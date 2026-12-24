@@ -87,6 +87,7 @@ public partial class MainWindow : Window
             if(input==null&&(reservedKeys==null||!config.LayerHotkeysEnabled))config.BridgeEnabled=false;
             RefreshBridge();
             if(store.LoadWarning!=null)SetStatus(store.LoadWarning,true);
+            NotifyMovedShortcuts();
             RefreshConnection();
             connectionTimer.Start();
         };
@@ -122,6 +123,13 @@ public partial class MainWindow : Window
         compact.StopSoundsRequested-=StopSounds;compact.StopSoundsRequested+=StopSounds;
         compact.SetSoundState(sounds.ActiveCount,config.SoundMasterVolume,config.SoundMuted);
         config.Compact.OpenOnStart=true;compact.Refresh();compact.SetRuntimeStatus(miniConnected,config.BridgeEnabled,config.BridgePrepared);compact.Show();Hide();SaveLocal();
+        if(LayerHotkeys.MovedNotice(config) is string notice)compact.SetActivity(notice);
+    }
+    private void NotifyMovedShortcuts()
+    {
+        if(!config.LayerHotkeysEnabled||LayerHotkeys.MovedNotice(config) is not string notice)return;
+        SetStatus(notice,true);
+        tray?.ShowBalloonTip(15000,"MiniDeck · atalhos atualizados",notice[..Math.Min(250,notice.Length)],System.Windows.Forms.ToolTipIcon.Info);
     }
     public void ShowTray()
     {
@@ -328,7 +336,7 @@ public partial class MainWindow : Window
         try {
             var imported=ProfileStore.Parse(File.ReadAllText(d.FileName));imported.BridgeEnabled=false;imported.BridgePrepared=false;
             if(MessageBox.Show(this,"Substituir o perfil aberto pelo perfil importado? O perfil atual ficará em perfil.json.bak.","Importar perfil",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-            sounds.StopAll();config=imported;ready=false;KeyCountBox.SelectedItem=config.KeyCount;KnobCountBox.SelectedItem=config.KnobCount;StartInTrayBox.IsChecked=config.StartInTray;LayerHotkeysBox.IsChecked=config.LayerHotkeysEnabled;ready=true;selectedSlot=1;engine.Replace(config);RefreshHardwareSlots();RefreshSoundControls();SaveLocal();SetStatus("Perfil importado. Revise as ações e ative as camadas.");
+            sounds.StopAll();config=imported;ready=false;KeyCountBox.SelectedItem=config.KeyCount;KnobCountBox.SelectedItem=config.KnobCount;StartInTrayBox.IsChecked=config.StartInTray;LayerHotkeysBox.IsChecked=config.LayerHotkeysEnabled;ready=true;selectedSlot=1;engine.Replace(config);RefreshHardwareSlots();RefreshSoundControls();SaveLocal();SetStatus("Perfil importado. Revise as ações e ative as camadas.");NotifyMovedShortcuts();
         }catch(Exception ex){SetStatus("Não foi possível importar: "+ex.Message,true);}
     }
     private async Task<bool> WithDevice(Func<KeyboardDevice,Task> task)
@@ -421,7 +429,7 @@ public partial class MainWindow : Window
             ("Camada","Um conjunto completo de funções para as mesmas teclas. Trocar de camada muda o que cada tecla faz, como mudar de página."),
             ("Tecla / entrada","Cada botão físico do mini teclado. Cada knob conta como 3 entradas: girar à esquerda, apertar e girar à direita."),
             ("Ação","O que acontece quando você aperta a entrada: atalho, texto, som, volume, programa, mudança de camada, macro…"),
-            ("Sem ação","Com Atalhos exclusivos por camada ligado, a tecla envia uma combinação única (ex.: F17 ou Ctrl+F17) para você usar em outro programa, como OBS ou Discord."),
+            ("Sem ação","Com Atalhos exclusivos por camada ligado, a tecla envia uma combinação única (ex.: Ctrl+F17 ou Alt+F17) para você usar em outro programa, como OBS ou Discord."),
             ("Ativar / pausar","Ativar camadas prepara o teclado (só na 1ª vez) e liga as ações. Pausar desliga as ações sem apagar nada."),
             ("Gravar no teclado","Salva um comando na memória do próprio aparelho. Funciona mesmo com o MiniDeck fechado, mas tem menos opções."),
             ("Painel compacto","Janela pequena que mostra a camada em uso e o que cada tecla faz. Ideal para uma segunda tela."),
@@ -439,7 +447,7 @@ public partial class MainWindow : Window
         Section("▶","Testar uma ação","Testar ação executa a configuração do formulário antes de salvar. Atalhos sem destino, texto e mouse dão 3 segundos para trocar de janela. Atalhos com destino colocam o aplicativo selecionado em primeiro plano. Para aplicar a mudança ao teclado, clique em Salvar ação. Os cartões do painel compacto mostram a descrição da função.");
 
         Group("Usando com outros programas");
-        Section("🎬","Configurar direto no OBS ou em outro programa","Deixe Atalhos exclusivos por camada marcado. Selecione Sem ação na tecla e salve; cadastre no programa de destino a combinação mostrada acima do editor ou no painel compacto. Com seis teclas: primeira camada F13–F18, segunda F19–F24, terceira Ctrl+F13–F18, quarta Ctrl+F19–F24. Depois vêm combinações com Alt/Shift. O Windows não tem F25. São 96 combinações automáticas (16 bancos de seis teclas); camadas adicionais continuam aceitando as ações do MiniDeck. Os knobs usam as ações configuradas, sem atalho automático para Sem ação. Enquanto o modo está ativo e um mini teclado está conectado, os F13–F24 físicos usados pelo layout ficam reservados em todos os teclados. O sinal original não passa para o destino; uma ação configurada, como trocar camada, não envia um F junto. Ao pausar ou desmarcar o modo, o comportamento compartilhado anterior volta. Depois de atualizar, recadastre os atalhos nas outras aplicações: por exemplo, a tecla 5 na terceira camada passa a Ctrl+F17. Os bancos permanecem ao renomear ou excluir outras camadas.");
+        Section("🎬","Configurar direto no OBS ou em outro programa","Deixe Atalhos exclusivos por camada marcado. Selecione Sem ação na tecla e salve; cadastre no programa de destino a combinação mostrada acima do editor ou no painel compacto. Com seis teclas: primeira camada Ctrl+F13–F18, segunda Ctrl+F19–F24, terceira Alt+F13–F18, quarta Alt+F19–F24. Depois vêm combinações com Shift. Nenhuma camada usa um F puro, porque é isso que o teclado emite: não cadastre F13–F24 sem Ctrl/Alt/Shift em outros programas. O Windows não tem F25. São 84 combinações automáticas (14 bancos de seis teclas); camadas adicionais continuam aceitando as ações do MiniDeck. Os knobs usam as ações configuradas, sem atalho automático para Sem ação. Enquanto o modo está ativo e um mini teclado está conectado, os F13–F24 físicos usados pelo layout ficam reservados em todos os teclados. O sinal original não passa para o destino; uma ação configurada, como trocar camada, não envia um F junto. Ao pausar ou desmarcar o modo, o comportamento compartilhado anterior volta. Depois de atualizar, recadastre os atalhos nas outras aplicações: por exemplo, a tecla 5 na terceira camada de um perfil novo envia Alt+F17. Os bancos permanecem ao renomear ou excluir outras camadas.");
         Section("⌨","Sequências, captura de atalhos e programas","Use Capturar atalho para registrar uma combinação. Uma Sequência de ações / macro reúne até 100 passos com pausas, repetição, texto, áudio, programas e mudanças de camada. Use Parar sequências para interromper a execução. Executar programa com argumentos separa executável, argumentos e pasta de trabalho. Definir volume coloca uma entrada, saída ou aplicativo em um percentual exato, inclusive 0%.");
 
         Group("Sons e áudio");

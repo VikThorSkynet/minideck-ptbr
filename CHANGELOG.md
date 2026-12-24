@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 1.4.0
+
+- **Corrige comando da camada errada com um jogo em foco.** A primeira e a segunda camadas usavam F13–F24 puros, o mesmo sinal que o teclado emite. Se o jogo impedisse o isolamento, a tecla 2 de qualquer camada chegava ao OBS como F14. Agora toda combinação automática leva Ctrl, Alt ou Shift.
+- **É preciso recadastrar** nos outros programas os atalhos das camadas que usavam F puro. O MiniDeck mostra as combinações novas ao abrir e guarda o perfil anterior em `perfil-antes-dos-novos-atalhos.json`. Remova os F13–F24 puros cadastrados nesses programas.
+- O isolamento volta para a frente da fila quando a janela em foco muda e quando uma tecla chega só pela leitura USB. Antes, um jogo aberto depois do MiniDeck podia deixá-lo sem eventos até reiniciar.
+- Sem isolamento, a leitura USB passa a enviar o atalho da camada em uso ao soltar a tecla, em vez de só mostrar um aviso.
+- Atalhos ficam pressionados por pelo menos 60 ms. O OBS e muitos jogos consultam o teclado a cada 25 ms e podiam perder toques rápidos.
+- Prioridade acima do normal e sem economia de energia do Windows 11 enquanto o MiniDeck está em segundo plano.
+- `entrada.log`, na pasta do perfil, registra apenas teclas que o isolamento não recebeu e o programa em foco.
+
 ## 1.3.5
 
 - A leitura USB em segundo plano serve de reserva quando o isolamento não recebe o evento. Ações internas, como trocar camada e mutar o microfone, continuam funcionando quando o Windows entrega o evento USB.
