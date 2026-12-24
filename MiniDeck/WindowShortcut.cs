@@ -61,7 +61,7 @@ internal static class WindowShortcut
         token.ThrowIfCancellationRequested();
         if(GetForegroundWindow()!=target||IsIconic(target))
             throw new InvalidOperationException("O Windows não colocou "+name+" em foco. O atalho não foi enviado.");
-        InputSender.Shortcut(shortcut);
+        await InputSender.ShortcutAsync(shortcut,token);
     }
 
     private static IntPtr FindWindow(string name)
@@ -84,7 +84,7 @@ internal static class WindowShortcut
         return target;
     }
 
-    private static async Task RunAsGlobalHotkey(HwndSource source,Action activate,CancellationToken token)
+    internal static async Task RunAsGlobalHotkey(HwndSource source,Action activate,CancellationToken token)
     {
         const int id=0x4D44,wmHotkey=0x0312;
         const uint noRepeat=0x4000;

@@ -28,7 +28,8 @@ flowchart LR
 | `Models.cs` | Perfil, ações, camadas, layout, validação estrutural, catálogo e persistência. |
 | `Input.cs` | Raw Input, filtro VID/PID, supressão de repetição, camadas e envio de entrada pelo Windows. |
 | `ReservedFunctionHook.cs` | Hook em thread própria; reserva os F13–F24 físicos usados pelo layout, sem identificação do teclado. |
-| `LayerHotkeys.cs` | Bancos externos persistentes, 96 combinações, política de reserva e pressão/liberação com referência de modificadores. |
+| `BackgroundMode.cs` | Prioridade em segundo plano e registro das teclas que o hook não recebeu. |
+| `LayerHotkeys.cs` | Bancos externos persistentes, 84 combinações sem F puro, política de reserva e pressão/liberação com referência de modificadores. |
 | `Hardware.cs` | Quadros USB, descoberta da interface, transporte HID e preparação de F13–F24. |
 | `NativeBindings.cs` | Conversão de atalhos, mídia e mouse para comandos nativos. |
 | `MainWindow.xaml(.cs)` | Editor, navegação, perfis, iluminação, gravação e bandeja. |
@@ -45,6 +46,8 @@ flowchart LR
 ## Entrada e camadas
 
 A preparação grava F13–F24 nas entradas do aparelho. No modo compartilhado, `RawKeyboard` verifica o nome do dispositivo e só despacha o VID/PID esperado, permitindo a propagação original. No modo exclusivo, `ReservedFunctionHook` consome as teclas físicas reservadas e agenda o processamento na interface, deixando eventos injetados passar. Esse hook não tem identidade do dispositivo e reserva a faixa em todos os teclados.
+
+O Windows chama primeiro o hook mais recente, e um jogo pode não repassar as teclas. Por isso o hook é reinstalado quando a janela em foco muda e quando `RawKeyboard` recebe uma tecla que ele não viu. Nesse caso o atalho da camada é enviado após a soltura física; o F puro que chegou ao Windows não corresponde a nenhum atalho do MiniDeck.
 
 `LayerEngine` mantém a camada permanente e uma pilha de camadas enquanto segura. A liberação remove a entrada correspondente, mesmo quando a ação no destino tem outro significado. No modo exclusivo, uma tecla Sem ação usa `LayerHotkeys`/`HeldShortcutOutput` para enviar a combinação do banco atual. A liberação pertence à camada da pressão original e usa contagem de referências para modificadores compartilhados. As ações comuns são entregues ao executor, sem propagar o F original.
 

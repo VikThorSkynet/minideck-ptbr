@@ -81,14 +81,14 @@ Deixe **Atalhos exclusivos por camada** marcado, escolha **Sem ação** na tecla
 
 | Banco de camada | Faixa reservada às teclas |
 |---|---|
-| 1 | F13–F18 |
-| 2 | F19–F24 |
 | 3 | Ctrl+F13–F18 |
 | 4 | Ctrl+F19–F24 |
+| 5 | Alt+F13–F18 |
+| 6 | Alt+F19–F24 |
 
-Depois vêm Alt, Shift e combinações desses modificadores. O [Windows define teclas F até a F24](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes), portanto não existe F25 para continuar a numeração. Há **96 combinações automáticas**, equivalentes a 16 bancos de seis teclas. O limite de 100 camadas de ações do MiniDeck continua; bancos além da faixa automática exigem uma ação ou um atalho manual. Knobs em Sem ação não recebem atalho automático.
+Os bancos 1 e 2 seriam F13–F24 puros, o sinal que o próprio teclado emite, e por isso não são usados. Depois vêm Shift e combinações desses modificadores. O [Windows define teclas F até a F24](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes), portanto não existe F25 para continuar a numeração. Há **84 combinações automáticas**, equivalentes a 14 bancos de seis teclas. O limite de 100 camadas de ações do MiniDeck continua; bancos além da faixa automática exigem uma ação ou um atalho manual. Knobs em Sem ação não recebem atalho automático.
 
-**Ao atualizar da versão 1.2, recadastre os atalhos nas outras aplicações.** Por exemplo, a tecla 5 da terceira camada passa de F17 para Ctrl+F17. Uma tecla com ação, como trocar camada ou tocar som, não envia um F adicional. Pressão/liberação são preservadas para atalhos enquanto segura. Os bancos não mudam ao renomear ou excluir outra camada. Veja o [guia de atalhos por camada](docs/ATALHOS-POR-CAMADA.md).
+**Ao atualizar para a versão 1.4, recadastre nas outras aplicações os atalhos que eram F13–F24 puros e remova os antigos.** O MiniDeck mostra as combinações novas ao abrir. Uma tecla com ação, como trocar camada ou tocar som, não envia um F adicional. Pressão/liberação são preservadas para atalhos enquanto segura. Os bancos não mudam ao renomear ou excluir outra camada. Veja o [guia de atalhos por camada](docs/ATALHOS-POR-CAMADA.md).
 
 ## Compilar e testar
 

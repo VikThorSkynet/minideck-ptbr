@@ -24,6 +24,7 @@ internal static class Program
         bool requestCompact=Array.Exists(args,a=>a=="--compact"),requestSettings=Array.Exists(args,a=>a=="--settings"),requestTray=Array.Exists(args,a=>a=="--tray"),requestQuit=Array.Exists(args,a=>a=="--quit");
         if(!first){try{using var signal=EventWaitHandle.OpenExisting(requestQuit?"Local\\MiniDeck-Quit":requestSettings?"Local\\MiniDeck-ShowSettings":requestTray?"Local\\MiniDeck-ShowTray":"Local\\MiniDeck-ShowCompact");signal.Set();}catch(WaitHandleCannotBeOpenedException){MessageBox.Show("O MiniDeck está iniciando. Aguarde e abra pelo ícone da bandeja.","MiniDeck");}return 0;}
         if(requestQuit)return 0;
+        BackgroundMode.Apply();
         var app=new Application();
         app.DispatcherUnhandledException+=(_,e)=> {
             var folder=new ProfileStore().Folder; Directory.CreateDirectory(folder); File.AppendAllText(Path.Combine(folder,"erros.log"),DateTimeOffset.Now+" "+e.Exception+Environment.NewLine);

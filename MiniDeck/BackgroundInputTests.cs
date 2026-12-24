@@ -62,7 +62,8 @@ internal static class BackgroundInputTests
                 });
                 target.Show();
                 target.Activate();
-                if(GetForegroundWindow()!=receiverHandle)SetForegroundWindow(receiverHandle);
+                if(GetForegroundWindow()!=receiverHandle&&(!SetForegroundWindow(receiverHandle)||GetForegroundWindow()!=receiverHandle))
+                    await WindowShortcut.RunAsGlobalHotkey(source,()=>SetForegroundWindow(receiverHandle),CancellationToken.None);
                 await WaitFor(()=>GetForegroundWindow()==receiverHandle);
 
                 scanStarted.Reset();
@@ -112,9 +113,14 @@ internal static class BackgroundInputTests
 
                 int beforeFallback=observed.Count;
                 deck.OnRawKey(0x80,true,1000);
+                await WaitFor(()=>deck.StatusText.Text.Contains("leitura USB",StringComparison.Ordinal));
+                Require(observed.Count==beforeFallback,"A reserva enviou o atalho antes de a tecla física ser solta.");
                 deck.OnRawKey(0x80,false,1050);
-                await WaitFor(()=>deck.StatusText.Text.Contains("isolamento indisponível",StringComparison.Ordinal));
-                Check(observed.Count==beforeFallback,"Leitura USB de reserva evita reenviar um atalho externo sem isolamento");
+                await WaitFor(()=>observed.Count>=beforeFallback+2);
+                await Task.Delay(120);
+                Check(observed.Count==beforeFallback+2&&observed[beforeFallback].Down&&!observed[beforeFallback+1].Down,"Sem isolamento, a leitura USB envia uma única vez o atalho da camada em uso");
+                Check(Stopwatch.GetElapsedTime(observed[beforeFallback].At,observed[beforeFallback+1].At).TotalMilliseconds>=50,"O atalho dura o bastante para o OBS perceber");
+                Check(File.ReadAllText(Path.Combine(profile.Folder,InputLog.FileName)).Contains("F17",StringComparison.Ordinal),"A falha de isolamento fica registrada para diagnóstico");
 
                 AssertFocus();
                 deck.OnRawKey(0x81,true,1100);
@@ -133,6 +139,7 @@ internal static class BackgroundInputTests
                 if(previousWindow!=IntPtr.Zero)SetForegroundWindow(previousWindow);
                 File.Delete(profile.FilePath);
                 File.Delete(profile.FilePath+".bak");
+                File.Delete(Path.Combine(profile.Folder,InputLog.FileName));
                 if(Directory.Exists(profile.Folder))Directory.Delete(profile.Folder);
                 var sorted=samples.Order().ToArray();
                 File.WriteAllText(report,JsonSerializer.Serialize(new {
